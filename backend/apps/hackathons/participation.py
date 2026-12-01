@@ -8,7 +8,7 @@ live here so every way in, from the hackathon page to the 6-digit code, checks t
 from django.db import IntegrityError, transaction
 from rest_framework.exceptions import ValidationError
 
-from apps.hackathons.models import Hackathon, Participant, Team, TeamMember
+from apps.hackathons.models import Hackathon, Participant, Team, TeamMember, TeamUpdate
 
 
 def register(hackathon, profile, *, invited=False) -> Participant:
@@ -33,7 +33,8 @@ def create_team(hackathon, profile, name) -> Team:
             register(hackathon, profile)
             _require_teamless(hackathon, profile)
             team = Team.objects.create(hackathon=hackathon, name=name)
-            TeamMember.objects.create(team=team, hackathon=hackathon, profile=profile, is_leader=True)
+            member = TeamMember.objects.create(team=team, hackathon=hackathon, profile=profile, is_leader=True)
+            TeamUpdate.objects.create(team=team, author=profile, kind=TeamUpdate.Kind.TEAM_CREATED, text=f"{profile.display_name} created the team")
     except IntegrityError as exc:
         raise ValidationError({"name": "A team with this name already exists."}) from exc
     return team
@@ -48,7 +49,11 @@ def join(team, profile, *, invited=False) -> TeamMember:
         locked = Team.objects.select_for_update().get(pk=team.pk)
         if locked.members.count() >= hackathon.max_team_size:
             raise ValidationError("This team is full.")
-        return TeamMember.objects.create(team=team, hackathon=hackathon, profile=profile)
+        member = TeamMember.objects.create(team=team, hackathon=hackathon, profile=profile)
+        TeamUpdate.objects.create(team=team, author=profile, kind=TeamUpdate.Kind.MEMBER_JOINED, text=f"{profile.display_name} joined the team")
+        from apps.notifications import emails
+        emails.team_membership_changed(team, profile, joined=True)
+        return member
 
 
 def join_by_code(code, profile) -> tuple[Hackathon, Team | None]:

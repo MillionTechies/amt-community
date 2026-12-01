@@ -14,6 +14,7 @@ from apps.hackathons.models import (
     Submission,
     Team,
     TeamMember,
+    TeamUpdate,
 )
 from apps.invitations.serializers import TeamInvitationSerializer
 
@@ -324,3 +325,32 @@ class AnnouncementSerializer(serializers.ModelSerializer):
 
     def validate_body(self, value):
         return richtext.clean(value)
+
+
+class TeamUpdateSerializer(serializers.ModelSerializer):
+    author = TeammateSerializer(read_only=True)
+    can_edit = serializers.SerializerMethodField()
+    can_delete = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TeamUpdate
+        fields = ["id", "kind", "text", "author", "created_at", "updated_at", "can_edit", "can_delete"]
+        read_only_fields = ["id", "kind", "author", "created_at", "updated_at"]
+
+    def validate_text(self, value):
+        text = value.strip()
+        if not text:
+            raise serializers.ValidationError("Update text is required.")
+        if len(text) > 2000:
+            raise serializers.ValidationError("Updates must be 2000 characters or fewer.")
+        return text
+
+    def get_can_edit(self, update):
+        profile = self.context.get("profile")
+        membership = self.context.get("membership")
+        return update.kind == TeamUpdate.Kind.DISCUSSION and bool(profile and (
+            update.author_id == profile.sub or (membership and membership.is_leader)
+        ))
+
+    def get_can_delete(self, update):
+        return self.get_can_edit(update)

@@ -7,7 +7,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.response import Response
 
 from apps.accounts import access
-from apps.accounts.serializers import PREVIEW_SIZE
+from apps.accounts.serializers import PREVIEW_SIZE, TeammateSerializer
 from apps.hackathons.models import (
     Announcement,
     Challenge,
@@ -20,6 +20,7 @@ from apps.hackathons.models import (
     Submission,
     Team,
     TeamMember,
+    TeamUpdate,
 )
 from apps.hackathons import participation
 from apps.hackathons.scoring import leaderboard
@@ -41,6 +42,7 @@ from apps.hackathons.serializers import (
     TeamSerializer,
     TeammateInviteSerializer,
     TeamSettingsSerializer,
+    TeamUpdateSerializer,
     TransitionSerializer,
 )
 from apps.invitations import services as invitations
@@ -359,14 +361,18 @@ class HackathonViewSet(viewsets.ModelViewSet):
         if hackathon.status != Status.PUBLISHED:
             raise ValidationError("Teams are fixed once judging starts.")
         team = membership.team
+        profile = access.profile_of(request)
         with transaction.atomic():
             membership.delete()
+            TeamUpdate.objects.create(team=team, author=profile, kind=TeamUpdate.Kind.MEMBER_LEFT, text=f"{profile.display_name} left the team")
             successor = team.members.first()
             if successor is None:
                 team.delete()
             elif membership.is_leader:
                 successor.is_leader = True
                 successor.save(update_fields=["is_leader"])
+        if team.pk:
+            emails.team_membership_changed(team, profile, joined=False)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["delete"], url_path=r"my-team/members/(?P<member_id>\d+)")
@@ -380,7 +386,10 @@ class HackathonViewSet(viewsets.ModelViewSet):
         member = get_object_or_404(membership.team.members, id=member_id)
         if member.id == membership.id:
             raise ValidationError("To go yourself, leave the team.")
+        member_profile = member.profile
         member.delete()
+        TeamUpdate.objects.create(team=membership.team, author=member_profile, kind=TeamUpdate.Kind.MEMBER_LEFT, text=f"{member_profile.display_name} left the team")
+        emails.team_membership_changed(membership.team, member_profile, joined=False)
         return self._my_team_response(membership.team)
 
     # --- submissions and judging ------------------------------------------
@@ -401,6 +410,7 @@ class HackathonViewSet(viewsets.ModelViewSet):
         )
         data.is_valid(raise_exception=True)
         data.save(team=team)
+        TeamUpdate.objects.create(team=team, author=access.profile_of(request), kind=TeamUpdate.Kind.PROJECT_UPDATED, text="The team project was updated")
         return self._my_team_response(team)
 
     @action(detail=True, methods=["get"])
@@ -518,6 +528,42 @@ class HackathonViewSet(viewsets.ModelViewSet):
         hackathon = self._manageable()
         get_object_or_404(hackathon.judges, id=judge_id).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=["get", "post"], url_path="my-team/updates")
+    def team_updates(self, request, slug=None):
+        membership = self._my_membership(self.get_object())
+        profile = access.profile_of(request)
+        context = {"profile": profile, "membership": membership}
+        if request.method == "POST":
+            data = TeamUpdateSerializer(data=request.data, context=context)
+            data.is_valid(raise_exception=True)
+            update = TeamUpdate.objects.create(team=membership.team, author=profile, kind=TeamUpdate.Kind.DISCUSSION, text=data.validated_data["text"])
+            return Response(TeamUpdateSerializer(update, context=context).data, status=status.HTTP_201_CREATED)
+        updates = membership.team.updates.select_related("author").all()
+        return Response(TeamUpdateSerializer(updates, many=True, context=context).data)
+
+    @action(detail=True, methods=["patch", "delete"], url_path=r"my-team/updates/(?P<update_id>\d+)")
+    def team_update_detail(self, request, slug=None, update_id=None):
+        membership = self._my_membership(self.get_object())
+        update = get_object_or_404(membership.team.updates, id=update_id)
+        if update.kind != TeamUpdate.Kind.DISCUSSION:
+            raise PermissionDenied("System activity cannot be edited.")
+        profile = access.profile_of(request)
+        if update.author_id != profile.sub and not membership.is_leader:
+            raise PermissionDenied("You cannot modify another member's update.")
+        if request.method == "DELETE":
+            update.delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        data = TeamUpdateSerializer(update, data=request.data, partial=True, context={"profile": profile, "membership": membership})
+        data.is_valid(raise_exception=True)
+        data.save()
+        return Response(data.data)
+
+    @action(detail=True, methods=["get"], url_path=r"my-team/members/(?P<member_sub>[A-Za-z0-9._:-]+)/profile")
+    def team_member_profile(self, request, slug=None, member_sub=None):
+        membership = self._my_membership(self.get_object())
+        member = get_object_or_404(membership.team.members, profile_id=member_sub)
+        return Response(TeammateSerializer(member.profile).data)
 
 
 @api_view(["POST"])

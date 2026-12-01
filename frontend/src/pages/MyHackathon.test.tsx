@@ -343,4 +343,21 @@ describe('Hackathon workspace', () => {
     expect(await screen.findByText('Akinyi is invited')).toBeInTheDocument()
     expect(sentBody(fetch, `POST ${BASE}/my-team/invitations/`)).toEqual({ sub: 'user-9' })
   })
+
+  it('shows leader and You badges and renders team discussion updates', async () => {
+    const now = '2026-12-02T07:00:00Z'
+    show(inTeam({ registration_open: true }), {
+      [TEAM]: myTeam({ members: [member(1, 'Wanjiru', { is_leader: true }), member(2, 'Otieno')] }),
+      [`GET ${BASE}/my-team/updates/`]: [{
+        id: 1, kind: 'discussion', text: 'Let us start with the API.',
+        author: teammate({ sub: 'user-1', name: 'Wanjiru' }),
+        created_at: now, updated_at: now, can_edit: true, can_delete: true,
+      }],
+    })
+
+    expect(await screen.findByRole('heading', { name: 'Team Rocket' })).toBeInTheDocument()
+    expect(screen.getByText('Leader')).toBeInTheDocument()
+    expect(screen.getAllByText('You').length).toBeGreaterThan(0)
+    expect(await screen.findByText('Let us start with the API.')).toBeInTheDocument()
+  })
 })

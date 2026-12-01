@@ -250,3 +250,13 @@ frontend/src/
   pages/             one file per screen
   components/        shared UI
 ```
+
+## Hackathon team collaboration
+
+Confirmed team members share a team workspace at `/hackathons/<slug>/workspace`. It shows the team, leader, confirmed members, public-safe profile details and project information. Lightweight text discussions are limited to confirmed members.
+
+- `GET/POST /api/hackathons/<slug>/my-team/updates/` — list or publish team updates.
+- `PATCH/DELETE /api/hackathons/<slug>/my-team/updates/<id>/` — authors edit/delete their posts; team leaders may moderate discussion posts.
+- `GET /api/hackathons/<slug>/my-team/members/<sub>/profile/` — view an approved public profile subset for a confirmed team member.
+
+`TeamUpdate` stores discussion posts and team activity (creation, joins, leaves and project updates). Pending invitations do not receive workspace access. Public profiles expose name, headline, institution, skills and GitHub/LinkedIn links, not email or biography fields. Join and leave events queue existing outbound email notifications for remaining team members.
