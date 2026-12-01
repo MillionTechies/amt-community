@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 (2026-12-01)
+
+### Features
+
+- **Makechangelog** ([#33](https://github.com/MillionTechies/amt-community/pull/33))
+  - Generate the integrations key in the Fernet format it needs
+  - Write each release's changelog with scripts/makechangelog.py
+  - Start CHANGELOG.md with release 0.3.0
+- **Feat(hackathons): add team discovery and collaboration workspace** ([#35](https://github.com/MillionTechies/amt-community/pull/35))
+  - feat(hackathons): add team discovery and collaboration workspace
+  - test(hackathons): cover team collaboration branches
+
 ## 0.3.0 (2026-11-28)
 
 ### Features
