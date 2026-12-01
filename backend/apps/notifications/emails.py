@@ -517,3 +517,35 @@ def queue_reminders(now=None) -> int:
     ids = [i for i in ids if i]
     deliver(ids)
     return len(ids)
+
+
+# --- hackathon teams ---------------------------------------------------------
+
+
+def team_membership_changed(team, actor, *, joined: bool) -> None:
+    """Notify existing teammates when someone joins or leaves, excluding the actor."""
+    from apps.hackathons.models import TeamMember
+
+    action = "joined" if joined else "left"
+    workspace_url = f"{settings.COMMUNITY_URL.rstrip('/')}/hackathons/{team.hackathon.slug}/workspace"
+    recipients = TeamMember.objects.filter(team=team).select_related("profile").exclude(profile=actor)
+    subject = f"{actor.display_name} {action} {team.name}"
+    queued = []
+    for membership in recipients:
+        email = _queue(
+            "team_membership", membership.profile, subject,
+            key=f"team-membership:{team.pk}:{membership.profile.sub}:{actor.sub}:{action}:{timezone.now().date()}",
+            preheader=f"Team activity for {team.hackathon.title}.",
+            eyebrow="Hackathon team", heading=f"{actor.display_name} {action} {team.name}",
+            paragraphs=[
+                f"{actor.display_name} has {action} the team for {team.hackathon.title}.",
+                "Open the team workspace to see the current members and project.",
+            ],
+            button_url=workspace_url, button_label="Open team workspace",
+        )
+        if email:
+            queued.append(email)
+    deliver(queued)
+
+
+# --- registrations -----------------------------------------------------------

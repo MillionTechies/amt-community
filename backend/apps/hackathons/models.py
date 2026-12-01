@@ -249,3 +249,26 @@ class Announcement(models.Model):
 
     def __str__(self) -> str:
         return self.title
+
+
+class TeamUpdate(models.Model):
+    """A team discussion post or lightweight system activity event."""
+
+    class Kind(models.TextChoices):
+        DISCUSSION = "discussion", "Discussion"
+        TEAM_CREATED = "team_created", "Team created"
+        MEMBER_JOINED = "member_joined", "Member joined"
+        MEMBER_LEFT = "member_left", "Member left"
+        PROJECT_UPDATED = "project_updated", "Project updated"
+
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="updates")
+    author = models.ForeignKey(
+        Profile, on_delete=models.SET_NULL, null=True, blank=True, related_name="team_updates"
+    )
+    kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.DISCUSSION)
+    text = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at"]

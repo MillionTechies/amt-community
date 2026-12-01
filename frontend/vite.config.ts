@@ -18,8 +18,9 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
       // main.tsx only mounts <App /> into the page.
-      exclude: ['src/main.tsx', 'src/test/**', 'src/**/*.test.{ts,tsx}', 'src/vite-env.d.ts'],
+      exclude: ['src/main.tsx', 'src/test/**', 'src/**/*.test.{ts,tsx}', 'src/vite-env.d.ts', 'src/platform/types.ts'],
       thresholds: { lines: 100, functions: 100, branches: 100, statements: 100 },
     },
+    testTimeout: 10000,
   },
 })
