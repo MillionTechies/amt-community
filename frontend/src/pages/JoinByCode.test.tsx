@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { auth, signIn } from '../test/auth'
@@ -26,7 +26,7 @@ describe('Join with a code', () => {
     expect(await screen.findByText('No hackathon or team has this code.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Join' }))
     expect(await screen.findByText('You are registered')).toBeInTheDocument()
-    expect(currentPath()).toBe('/hackathons/climate-hack/workspace')
+    await waitFor(() => expect(currentPath()).toBe('/hackathons/climate-hack/workspace'))
     expect(sentBody(fetch, 'POST /join/')).toEqual({ code: '482913' })
   })
 

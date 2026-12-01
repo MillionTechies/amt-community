@@ -519,3 +519,14 @@ export interface ConfigGroup {
   own: boolean
   redirect_uri?: string
 }
+
+export interface TeamUpdate {
+  id: number
+  kind: 'discussion' | 'team_created' | 'member_joined' | 'member_left' | 'project_updated'
+  text: string
+  author: Teammate | null
+  created_at: string
+  updated_at: string
+  can_edit: boolean
+  can_delete: boolean
+}

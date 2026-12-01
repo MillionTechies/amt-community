@@ -6,13 +6,13 @@ import { useAuth } from 'react-oidc-context'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { ApiError, api } from '../api'
-import type { Hackathon, MyTeam, Participant, Team, Teammate } from '../api'
+import type { Hackathon, MyTeam, Participant, Team, Teammate, TeamUpdate } from '../api'
 import { Announcements, KeyDates, ProjectLinks } from '../components/hackathon'
 import {
   Badge, Button, Card, Empty, ErrorNote, Field, Input, LinkButton, Notice, PageHeader, Section, Select, Spinner,
   StatusBadge, Textarea, formatDateTime,
 } from '../components/ui'
-import { useConfirm, useToast } from '../components/feedback'
+import { useConfirm, usePrompt, useToast } from '../components/feedback'
 import { PendingInvitations } from '../components/invitations'
 import { useAct } from '../hooks'
 
@@ -52,22 +52,26 @@ export default function MyHackathon() {
   )
 }
 
-function Person({ person, children }: { person: Teammate; children?: ReactNode }) {
+function Person({ person, children, onProfile }: { person: Teammate; children?: ReactNode; onProfile?: () => void }) {
   return (
-    <div className="min-w-0 flex-1">
-      <p className="font-semibold">{person.name} {children}</p>
-      {(person.headline || person.institution) && (
-        <p className="text-sm text-stone-600">{[person.headline, person.institution].filter(Boolean).join(' · ')}</p>
-      )}
-      {person.skills.length > 0 && (
-        <p className="mt-1 flex flex-wrap gap-1">{person.skills.map((skill) => <Badge key={skill}>{skill}</Badge>)}</p>
-      )}
-      <p className="mt-1 flex gap-3 text-sm empty:hidden">
-        {person.github_url && <a className="font-semibold text-brand-700 hover:underline" href={person.github_url} target="_blank" rel="noreferrer">GitHub</a>}
-        {person.linkedin_url && <a className="font-semibold text-brand-700 hover:underline" href={person.linkedin_url} target="_blank" rel="noreferrer">LinkedIn</a>}
-      </p>
+    <div className="flex min-w-0 flex-1 items-start gap-3">
+      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-700 text-sm font-bold text-white" aria-hidden="true">{initials(person.name)}</span>
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">{person.name} {children}</p>
+        {(person.headline || person.institution) && <p className="text-sm text-stone-600">{[person.headline, person.institution].filter(Boolean).join(' · ')}</p>}
+        {person.skills.length > 0 && <p className="mt-1 flex flex-wrap gap-1">{person.skills.map((skill) => <Badge key={skill}>{skill}</Badge>)}</p>}
+        <p className="mt-1 flex gap-3 text-sm empty:hidden">
+          {person.github_url && <a className="font-semibold text-brand-700 hover:underline" href={person.github_url} target="_blank" rel="noreferrer">GitHub</a>}
+          {person.linkedin_url && <a className="font-semibold text-brand-700 hover:underline" href={person.linkedin_url} target="_blank" rel="noreferrer">LinkedIn</a>}
+        </p>
+        {onProfile && <Button variant="ghost" className="mt-2 px-0" onClick={onProfile}>View profile</Button>}
+      </div>
     </div>
   )
+}
+
+function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).map((part) => part[0]).slice(0, 2).join('').toUpperCase() || 'M'
 }
 
 // --- with a team -------------------------------------------------------------------
@@ -82,6 +86,12 @@ function TeamWorkspace({ hackathon: h }: { hackathon: Hackathon }) {
   const remove = useAct((member: number) => api(`/hackathons/${h.slug}/my-team/members/${member}/`, { method: 'DELETE' }))
   const confirm = useConfirm()
   const toast = useToast()
+  const [profileSub, setProfileSub] = useState<string | null>(null)
+  const memberProfile = useQuery({
+    queryKey: ['hackathon', h.slug, 'member-profile', profileSub],
+    queryFn: () => api<Teammate>(`/hackathons/${h.slug}/my-team/members/${profileSub}/profile/`),
+    enabled: !!profileSub,
+  })
   if (!team.data) return <Card>{team.error ? <ErrorNote error={team.error} /> : <Spinner />}</Card>
   const t = team.data
   const me = t.members.find((m) => m.person.sub === auth.user?.profile.sub)
@@ -93,8 +103,11 @@ function TeamWorkspace({ hackathon: h }: { hackathon: Hackathon }) {
       <Section title={t.name}>
         <ul className="divide-y divide-stone-200">
           {t.members.map((m) => (
-            <li key={m.id} className="flex items-start gap-3 py-3">
-              <Person person={m.person}>{m.is_leader && <Badge tone="green">Leader</Badge>}</Person>
+            <li key={m.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start">
+              <Person person={m.person} onProfile={() => setProfileSub(profileSub === m.person.sub ? null : m.person.sub)}>
+                {m.is_leader && <Badge tone="green">Leader</Badge>}
+                {m.person.sub === auth.user?.profile.sub && <Badge tone="blue">You</Badge>}
+              </Person>
               {leader && !m.is_leader && (
                 <Button
                   variant="ghost"
@@ -135,6 +148,12 @@ function TeamWorkspace({ hackathon: h }: { hackathon: Hackathon }) {
       {leader && <TeamSettings hackathon={h} team={t} />}
       {leader && h.registration_open && t.members.length < h.max_team_size && <InviteTeammates hackathon={h} team={t} />}
       <SubmissionForm hackathon={h} team={t} />
+      {profileSub && (
+        <Section title="Member profile" action={<Button variant="ghost" onClick={() => setProfileSub(null)}>Close</Button>}>
+          {memberProfile.isLoading ? <Spinner /> : memberProfile.data ? <Person person={memberProfile.data} /> : <ErrorNote error={memberProfile.error ?? 'Member profile unavailable.'} />}
+        </Section>
+      )}
+      <TeamDiscussion hackathon={h} />
     </>
   )
 }
@@ -444,5 +463,48 @@ function Registration({ hackathon: h }: { hackathon: Hackathon }) {
         </Button>
       )}
     </Card>
+  )
+}
+
+function TeamDiscussion({ hackathon: h }: { hackathon: Hackathon }) {
+  const [text, setText] = useState('')
+  const confirm = useConfirm()
+  const prompt = usePrompt()
+  const toast = useToast()
+  const updates = useQuery({ queryKey: ['hackathon', h.slug, 'team-updates'], queryFn: () => api<TeamUpdate[]>(`/hackathons/${h.slug}/my-team/updates/`) })
+  const post = useAct(() => api<TeamUpdate>(`/hackathons/${h.slug}/my-team/updates/`, { method: 'POST', body: { text } }))
+  const edit = useAct((body: { id: number; text: string }) => api(`/hackathons/${h.slug}/my-team/updates/${body.id}/`, { method: 'PATCH', body: { text: body.text } }))
+  const remove = useAct((id: number) => api(`/hackathons/${h.slug}/my-team/updates/${id}/`, { method: 'DELETE' }))
+
+  return (
+    <Section title="Team discussion & activity">
+      <form className="mb-5" onSubmit={(event) => { event.preventDefault(); post.mutate(undefined, { onSuccess: () => { setText(''); toast({ title: 'Update posted' }); void updates.refetch() } }) }}>
+        <Field label="Share an update"><Textarea value={text} maxLength={2000} onChange={(event) => setText(event.target.value)} placeholder="What are you working on?" /></Field>
+        <div className="mt-2 flex justify-end"><Button type="submit" disabled={!text.trim() || post.isPending}>Post update</Button></div>
+      </form>
+      <ErrorNote error={updates.error ?? post.error ?? edit.error ?? remove.error} />
+      {updates.isLoading ? <Spinner /> : (
+        <ul className="divide-y divide-stone-200">
+          {(updates.data ?? []).map((update) => (
+            <li key={update.id} className="py-4">
+              {update.kind === 'discussion' ? (
+                <div className="flex items-start gap-3">
+                  {update.author && <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-700 text-xs font-bold text-white">{initials(update.author.name)}</span>}
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">{update.author?.name ?? 'Community member'}</p>
+                    <p className="mt-1 whitespace-pre-wrap text-sm text-stone-700">{update.text}</p>
+                    <p className="mt-2 text-xs text-stone-500">{formatDateTime(update.created_at)}</p>
+                    {(update.can_edit || update.can_delete) && <div className="mt-2 flex gap-2">
+                      {update.can_edit && <Button variant="ghost" onClick={async () => { const value = await prompt({ title: 'Edit update', label: 'Update', initial: update.text, confirmLabel: 'Save' }); if (value) edit.mutate({ id: update.id, text: value }, { onSuccess: () => { toast({ title: 'Update edited' }); void updates.refetch() } }) }}>Edit</Button>}
+                      {update.can_delete && <Button variant="ghost" onClick={async () => { if (await confirm({ tone: 'danger', title: 'Delete this update?', confirmLabel: 'Delete' })) remove.mutate(update.id, { onSuccess: () => { toast({ title: 'Update deleted' }); void updates.refetch() } }) }}>Delete</Button>}
+                    </div>}
+                  </div>
+                </div>
+              ) : <p className="text-sm text-stone-600"><span className="font-semibold text-ink">{update.text}</span> <span className="text-xs text-stone-500">· {formatDateTime(update.created_at)}</span></p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
   )
 }

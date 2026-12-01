@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import type { Invitation } from '../api'
@@ -62,7 +62,7 @@ describe('Invitation page', () => {
     expect(await screen.findByText('This team is full.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Accept' }))
     expect(await screen.findByText('Invitation accepted')).toBeInTheDocument()
-    expect(currentPath()).toBe(path)
+    await waitFor(() => expect(currentPath()).toBe(path))
   })
 
   it('declines', async () => {

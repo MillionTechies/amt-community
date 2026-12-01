@@ -4,10 +4,10 @@ The Community platform (`community.amilliontechies.com`): events, hackathons and
 people who run and join them. This first slice covers the foundation (sign-in, profiles,
 organisations, scoped roles), Events and Hackathons.
 
-| Part | Stack | Where |
-| --- | --- | --- |
-| API | Django 5.2, Django REST Framework, PostgreSQL 16 | `backend/` |
-| Web app | React 19, Vite, TypeScript, Tailwind | `frontend/` |
+| Part     | Stack                                                                                                 | Where                                                  |
+| -------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| API      | Django 5.2, Django REST Framework, PostgreSQL 16                                                      | `backend/`                                             |
+| Web app  | React 19, Vite, TypeScript, Tailwind                                                                  | `frontend/`                                            |
 | Identity | Keycloak 26.8 at `auth.amilliontechies.com`, through [`amt-auth`](https://pypi.org/project/amt-auth/) | [amt_auth](https://github.com/MillionTechies/amt_auth) |
 
 ## Run it locally
@@ -149,6 +149,18 @@ every change comes with its tests. Migrations, `config/asgi.py`, `config/wsgi.py
 - CI (`.github/workflows/ci.yml`) runs the branch rule, the backend tests and the
   frontend lint, build and tests on every pull request into `develop` or `main`.
 
+To cut a release, branch `release/X.Y.Z` off `develop`, merge `main` into it, then write
+its changelog and commit it there before opening the pull request into `main`:
+
+```bash
+python3 scripts/makechangelog.py 0.3.0 --dry-run   # see it first
+python3 scripts/makechangelog.py 0.3.0             # adds it to the top of CHANGELOG.md
+```
+
+It lists the pull requests merged since the last release (`origin/main`), grouped by
+branch prefix (`feat/` Features, `fix/` Fixes, the rest Maintenance), each with the
+subjects of its commits. Good commit subjects make a good changelog.
+
 The backend tests sign members in with made-up token claims, so they do not need Keycloak.
 
 ## Production
@@ -238,3 +250,13 @@ frontend/src/
   pages/             one file per screen
   components/        shared UI
 ```
+
+## Hackathon team collaboration
+
+Confirmed team members share a team workspace at `/hackathons/<slug>/workspace`. It shows the team, leader, confirmed members, public-safe profile details and project information. Lightweight text discussions are limited to confirmed members.
+
+- `GET/POST /api/hackathons/<slug>/my-team/updates/` — list or publish team updates.
+- `PATCH/DELETE /api/hackathons/<slug>/my-team/updates/<id>/` — authors edit/delete their posts; team leaders may moderate discussion posts.
+- `GET /api/hackathons/<slug>/my-team/members/<sub>/profile/` — view an approved public profile subset for a confirmed team member.
+
+`TeamUpdate` stores discussion posts and team activity (creation, joins, leaves and project updates). Pending invitations do not receive workspace access. Public profiles expose name, headline, institution, skills and GitHub/LinkedIn links, not email or biography fields. Join and leave events queue existing outbound email notifications for remaining team members.

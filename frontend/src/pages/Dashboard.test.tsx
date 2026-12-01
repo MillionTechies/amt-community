@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { signIn } from '../test/auth'
@@ -161,6 +161,6 @@ describe('Dashboard', () => {
     expect(await screen.findByText('You take part in this hackathon.')).toBeInTheDocument()
     await user.click(list.getAllByRole('button', { name: 'Accept' })[0])
     expect(await screen.findByText('Invitation accepted')).toBeInTheDocument()
-    expect(currentPath()).toBe('/judging')
+    await waitFor(() => expect(currentPath()).toBe('/judging'))
   })
 })

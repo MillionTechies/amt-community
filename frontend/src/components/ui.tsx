@@ -150,7 +150,7 @@ export function Notice({ children, tone = 'green' }: { children: ReactNode; tone
     tone === 'green'
       ? 'border-brand-200 bg-brand-50 text-brand-900'
       : 'border-amber-200 bg-amber-50 text-amber-900'
-  return <p className={cx('rounded-lg border px-3 py-2 text-sm', style)}>{children}</p>
+  return <div className={cx('rounded-lg border px-3 py-2 text-sm', style)}>{children}</div>
 }
 
 export function Empty({ children }: { children: ReactNode }) {
