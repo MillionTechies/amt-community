@@ -4,10 +4,10 @@ The Community platform (`community.amilliontechies.com`): events, hackathons and
 people who run and join them. This first slice covers the foundation (sign-in, profiles,
 organisations, scoped roles), Events and Hackathons.
 
-| Part | Stack | Where |
-| --- | --- | --- |
-| API | Django 5.2, Django REST Framework, PostgreSQL 16 | `backend/` |
-| Web app | React 19, Vite, TypeScript, Tailwind | `frontend/` |
+| Part     | Stack                                                                                                 | Where                                                  |
+| -------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| API      | Django 5.2, Django REST Framework, PostgreSQL 16                                                      | `backend/`                                             |
+| Web app  | React 19, Vite, TypeScript, Tailwind                                                                  | `frontend/`                                            |
 | Identity | Keycloak 26.8 at `auth.amilliontechies.com`, through [`amt-auth`](https://pypi.org/project/amt-auth/) | [amt_auth](https://github.com/MillionTechies/amt_auth) |
 
 ## Run it locally

@@ -19,11 +19,13 @@ from apps.hackathons.models import (
     Submission,
     Team,
     TeamMember,
+    TeamUpdate,
 )
 from apps.hackathons.scoring import leaderboard
 from apps.invitations.models import Invitation
 from tests.conftest import in_days, sign_in
 from apps.notifications.models import OutboundEmail
+from apps.hackathons.serializers import TeamUpdateSerializer
 
 Status = Hackathon.Status
 
@@ -641,10 +643,16 @@ def test_records_read_as_their_names(hackathon, bob):
 
 
 def test_team_discussions_are_member_only_and_profile_data_is_public_safe(bob, carol, dan, hackathon):
-    make_team(hackathon, bob, carol)
+    team = make_team(hackathon, bob, carol)
     updates = url("hackathon-team-updates", hackathon)
 
     assert dan.get(updates).status_code == 404
+    empty = TeamUpdateSerializer(data={"text": "   "})
+    assert not empty.is_valid()
+    with pytest.raises(Exception):
+        TeamUpdateSerializer().validate_text("   ")
+    assert bob.post(updates, {"text": ""}, format="json").status_code == 400
+    assert bob.post(updates, {"text": "x" * 2001}, format="json").status_code == 400
     created = bob.post(updates, {"text": "Start on the API."}, format="json")
     assert created.status_code == 201
     update_id = created.json()["id"]
@@ -660,12 +668,19 @@ def test_team_discussions_are_member_only_and_profile_data_is_public_safe(bob, c
     assert bob.patch(url("hackathon-team-update-detail", hackathon, update_id=update_id), {"text": "Updated plan"}, format="json").status_code == 200
     assert bob.delete(url("hackathon-team-update-detail", hackathon, update_id=update_id)).status_code == 204
 
+    activity = TeamUpdate.objects.create(team=team, author=bob.profile, kind=TeamUpdate.Kind.TEAM_CREATED, text="Bob created the team")
+    assert bob.patch(url("hackathon-team-update-detail", hackathon, update_id=activity.id), {"text": "Changed"}, format="json").status_code == 403
+    assert bob.delete(url("hackathon-team-update-detail", hackathon, update_id=activity.id)).status_code == 403
 
-def test_team_join_leave_create_activity(bob, carol, hackathon):
-    team = make_team(hackathon, bob)
+
+def test_team_join_leave_create_activity(bob, carol, dan, hackathon):
+    team = make_team(hackathon, bob, dan)
     team.is_open = True
     team.save(update_fields=["is_open"])
-
+    dan.profile.email = ""
+    dan.profile.save(update_fields=["email"])
+    hackathon.max_team_size = 3
+    hackathon.save(update_fields=["max_team_size"])
     assert carol.post(url("hackathon-join-open-team", hackathon, team_id=team.id)).status_code == 201
     assert OutboundEmail.objects.filter(kind="team_membership", to=bob.profile.email).count() >= 1
     updates = bob.get(url("hackathon-team-updates", hackathon)).json()
@@ -674,6 +689,7 @@ def test_team_join_leave_create_activity(bob, carol, hackathon):
     created = bob.post(url("hackathon-team-updates", hackathon), {"text": "Let's discuss here."}, format="json")
     assert created.status_code == 201
     assert carol.delete(url("hackathon-team-update-detail", hackathon, update_id=created.json()["id"])).status_code == 403
+    assert bob.delete(url("hackathon-team-update-detail", hackathon, update_id=created.json()["id"])).status_code == 204
 
     assert carol.post(url("hackathon-leave-team", hackathon)).status_code == 204
     assert OutboundEmail.objects.filter(kind="team_membership", to=bob.profile.email).count() >= 2

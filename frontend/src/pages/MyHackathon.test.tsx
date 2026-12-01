@@ -360,4 +360,79 @@ describe('Hackathon workspace', () => {
     expect(screen.getAllByText('You').length).toBeGreaterThan(0)
     expect(await screen.findByText('Let us start with the API.')).toBeInTheDocument()
   })
+
+  it('opens public teammate profiles and supports team discussion operations', async () => {
+    const now = '2026-12-02T07:00:00Z'
+    const otieno = { ...member(2, 'Otieno'), person: teammate({ sub: 'user-2', name: 'Otieno', headline: 'Designer', institution: 'JKUAT', skills: ['Figma'] }) }
+    const updates = [
+      { id: 1, kind: 'discussion', text: 'I can build the prototype.', author: otieno.person, created_at: now, updated_at: now, can_edit: true, can_delete: true },
+      { id: 2, kind: 'discussion', text: 'Community update', author: null, created_at: now, updated_at: now, can_edit: false, can_delete: false },
+      { id: 3, kind: 'member_joined', text: 'Otieno joined the team', author: null, created_at: now, updated_at: now, can_edit: false, can_delete: false },
+    ]
+    const { user, fetch } = show(inTeam({ registration_open: true }), {
+      [TEAM]: myTeam({ members: [member(1, 'Wanjiru', { is_leader: true }), otieno] }),
+      [`GET ${BASE}/my-team/updates/`]: updates,
+      [`POST ${BASE}/my-team/updates/`]: { id: 4, kind: 'discussion', text: 'Working on onboarding.', author: teammate({ sub: 'user-1', name: 'Wanjiru' }), created_at: now, updated_at: now, can_edit: true, can_delete: true },
+      [`PATCH ${BASE}/my-team/updates/1/`]: { ...updates[0], text: 'Prototype ready.' },
+      [`DELETE ${BASE}/my-team/updates/1/`]: reply(204),
+      [`GET ${BASE}/my-team/members/user-2/profile/`]: otieno.person,
+    })
+
+    await screen.findByRole('heading', { name: 'Team Rocket' })
+    const profileButtons = await screen.findAllByRole('button', { name: 'View profile' })
+    await user.click(profileButtons[1])
+    expect(await screen.findByRole('heading', { name: 'Member profile' })).toBeInTheDocument()
+    await user.click(profileButtons[1])
+
+    expect(await screen.findByText('I can build the prototype.')).toBeInTheDocument()
+    expect(screen.getByText('Community update')).toBeInTheDocument()
+    expect(screen.getByText('Otieno joined the team')).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Share an update'), 'Working on onboarding.')
+    await user.click(screen.getByRole('button', { name: 'Post update' }))
+    expect(await screen.findByText('Update posted')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    const input = screen.getByLabelText('Update')
+    await user.clear(input)
+    await user.type(input, 'Prototype ready.')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Update edited')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+
+    await user.click(screen.getAllByRole('button', { name: 'Delete' })[0])
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+    await user.click(screen.getAllByRole('button', { name: 'Delete' })[0])
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Update deleted')).toBeInTheDocument()
+    expect(callsTo(fetch, `POST ${BASE}/my-team/updates/`)).toHaveLength(1)
+  })
+
+  it('shows the fallback profile message when no profile error is returned', async () => {
+    const { user } = show(inTeam(), {
+      [TEAM]: myTeam(),
+      [`GET ${BASE}/my-team/updates/`]: [],
+      [`GET ${BASE}/my-team/members/user-2/profile/`]: null,
+    })
+    await screen.findByRole('heading', { name: 'Team Rocket' })
+    await user.click((await screen.findAllByRole('button', { name: 'View profile' }))[1])
+    expect(await screen.findByText('Member profile unavailable.')).toBeInTheDocument()
+  })
+
+  it('shows the initials fallback and handles member profile errors', async () => {
+    const nameless = { ...member(2, ''), person: teammate({ sub: 'user-2', name: '' }) }
+    const { user } = show(inTeam({ registration_open: true }), {
+      [TEAM]: myTeam({ members: [member(1, 'Wanjiru', { is_leader: true }), nameless] }),
+      [`GET ${BASE}/my-team/updates/`]: [],
+      [`GET ${BASE}/my-team/members/user-2/profile/`]: () => new Promise((resolve) => setTimeout(() => resolve(reply(500, { detail: 'Profile unavailable.' })), 100)),
+    })
+
+    expect(await screen.findByRole('heading', { name: 'Team Rocket' })).toBeInTheDocument()
+    expect(screen.getByText('M')).toBeInTheDocument()
+    await user.click(screen.getAllByRole('button', { name: 'View profile' })[1])
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Profile unavailable.')
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+  })
 })
