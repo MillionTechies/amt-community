@@ -260,6 +260,28 @@ class ParticipantSerializer(serializers.ModelSerializer):
         return self.context["teams"].get(participant.profile_id)
 
 
+class ManagedTeamMemberSerializer(TeamMemberSerializer):
+    """A member as the hackathon's organisers see them, with the email to reach them."""
+
+    email = serializers.EmailField(source="profile.email", read_only=True)
+
+    class Meta(TeamMemberSerializer.Meta):
+        fields = TeamMemberSerializer.Meta.fields + ["email"]
+
+
+class ManagedTeamSerializer(TeamSerializer):
+    members = ManagedTeamMemberSerializer(many=True, read_only=True)
+
+
+class ManagedParticipantSerializer(ParticipantSerializer):
+    """Someone registered, as the hackathon's organisers see them."""
+
+    email = serializers.EmailField(source="profile.email", read_only=True)
+
+    class Meta(ParticipantSerializer.Meta):
+        fields = ParticipantSerializer.Meta.fields + ["email"]
+
+
 class JudgeSerializer(serializers.ModelSerializer):
     person = PersonSerializer(source="profile", read_only=True)
     email = serializers.EmailField(source="profile.email", read_only=True)

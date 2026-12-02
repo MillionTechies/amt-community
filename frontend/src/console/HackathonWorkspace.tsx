@@ -5,8 +5,8 @@ import type { FormEvent } from 'react'
 import { Link, Outlet, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 
 import { api } from '../api'
-import type { Announcement, Hackathon, Judge, LeaderboardRow, SentInvitation, Team } from '../api'
-import { Leaderboard } from '../components/hackathon'
+import type { Announcement, Hackathon, Judge, LeaderboardRow, Participant, SentInvitation, Team, TeamMember } from '../api'
+import { Leaderboard, Person, count } from '../components/hackathon'
 import { DataTable, downloadCsv } from '../components/DataTable'
 import type { Col } from '../components/DataTable'
 import { Icon } from '../components/icons'
@@ -436,9 +436,17 @@ export function HackathonSetup() {
 
 // --- teams ---------------------------------------------------------------------
 
+function useTeams(slug: string) {
+  return useQuery({ queryKey: ['hackathon', slug, 'teams'], queryFn: () => api<Team[]>(`/hackathons/${slug}/teams/`) })
+}
+
+/** Every address in a mailto link, for writing to one person or a whole team. */
+const mailto = (emails: (string | undefined)[]) => `mailto:${emails.filter(Boolean).join(',')}`
+
 export function HackathonTeams() {
   const h = useHackathon()
-  const teams = useQuery({ queryKey: ['hackathon', h.slug, 'teams'], queryFn: () => api<Team[]>(`/hackathons/${h.slug}/teams/`) })
+  const navigate = useNavigate()
+  const teams = useTeams(h.slug)
   if (!teams.data) return <Spinner />
   const submitted = teams.data.filter((t) => t.has_submission).length
   const columns: Col<Team>[] = [
@@ -463,6 +471,7 @@ export function HackathonTeams() {
       <DataTable
         rows={teams.data}
         columns={columns}
+        onOpen={(t) => navigate(String(t.id))}
         order={[0, 'asc']}
         searchPlaceholder="Team or member"
         empty="No teams have registered yet."
@@ -487,6 +496,147 @@ export function HackathonTeams() {
       />
     </div>
     <InvitePanel kind="participant" />
+    </div>
+  )
+}
+
+/** One team, opened from the teams list. */
+export function HackathonTeam() {
+  const h = useHackathon()
+  const { teamId } = useParams()
+  const teams = useTeams(h.slug)
+  const t = teams.data?.find((each) => String(each.id) === teamId)
+  return (
+    <div className="space-y-4">
+      <Link className="text-sm font-semibold text-brand-700 hover:underline" to="../teams">&larr; All teams</Link>
+      {teams.data ? t ? <TeamDetail team={t} /> : <Empty>This team no longer exists.</Empty> : <Spinner />}
+    </div>
+  )
+}
+
+/** Who is in a team, how to reach them, and (while teams can change) who leads and who stays. */
+function TeamDetail({ team: t }: { team: Team }) {
+  const h = useHackathon()
+  const navigate = useNavigate()
+  const remove = useAct((m: TeamMember) => api(`/hackathons/${h.slug}/teams/${t.id}/members/${m.id}/`, { method: 'DELETE' }))
+  const lead = useAct((m: TeamMember) => api(`/hackathons/${h.slug}/teams/${t.id}/members/${m.id}/leader/`, { method: 'POST' }))
+  const confirm = useConfirm()
+  const toast = useToast()
+  const changeable = h.status === 'published'
+  const failed = (title: string) => (error: Error) => toast({ tone: 'error', title, message: error.message })
+
+  const removeMember = async (m: TeamMember) => {
+    const last = t.members.length === 1
+    const ok = await confirm({
+      tone: 'danger', title: `Remove ${m.person.name} from ${t.name}?`, confirmLabel: 'Remove',
+      message: last
+        ? 'They are the last member, so the team is deleted. They stay registered for the hackathon.'
+        : `They stay registered for the hackathon.${m.is_leader ? ' Leadership passes to the longest-standing member.' : ''} The rest of the team is emailed.`,
+    })
+    if (ok) {
+      // The last member's team disappears from the list, unmounting this card before a mutate callback would run.
+      await remove.mutateAsync(m).then(
+        () => {
+          toast({ title: 'Member removed', message: `${m.person.name} is no longer in ${t.name}.` })
+          if (last) navigate('../teams')
+        },
+        failed('Could not remove the member'),
+      )
+    }
+  }
+  const makeLeader = async (m: TeamMember) => {
+    if (await confirm({ title: `Make ${m.person.name} the leader of ${t.name}?`, confirmLabel: 'Make leader' })) {
+      lead.mutate(m, { onSuccess: () => toast({ title: 'Leader changed', message: `${m.person.name} now leads ${t.name}.` }), onError: failed('Could not change the leader') })
+    }
+  }
+
+  return (
+    <Panel
+      title={<>{t.name} · {count(t.members.length, 'member')}</>}
+      action={<a className="text-sm font-semibold text-brand-700 hover:underline" href={mailto(t.members.map((m) => m.email))}>Email team</a>}
+    >
+      <p className="mb-4 flex flex-wrap gap-2">
+        <Badge tone={t.has_submission ? 'green' : 'grey'}>{t.has_submission ? 'Project submitted' : 'No project yet'}</Badge>
+        <Badge>{t.is_open ? 'Open to join' : 'Invite only'}</Badge>
+        {t.spots_left > 0 && <Badge>{count(t.spots_left, 'spot')} left</Badge>}
+      </p>
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {t.members.map((m) => (
+          <li key={m.id} className="flex flex-col gap-3 rounded-lg border border-stone-200 p-4">
+            <Person person={m.person} email={m.email}>{m.is_leader && <Badge tone="green">Leader</Badge>}</Person>
+            {changeable && (
+              <div className="flex flex-wrap gap-2 border-t border-stone-100 pt-3">
+                {!m.is_leader && <Button variant="ghost" disabled={lead.isPending} onClick={() => void makeLeader(m)}>Make leader</Button>}
+                <Button variant="ghost" disabled={remove.isPending} onClick={() => void removeMember(m)}>Remove</Button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!changeable && <div className="mt-4"><Notice tone="amber">Teams are fixed once judging starts.</Notice></div>}
+    </Panel>
+  )
+}
+
+/** Everyone registered, with or without a team, and how to reach them. */
+export function HackathonParticipants() {
+  const h = useHackathon()
+  const participants = useQuery({ queryKey: ['hackathon', h.slug, 'participants'], queryFn: () => api<Participant[]>(`/hackathons/${h.slug}/participants/`) })
+  return participants.data ? <ParticipantsTable rows={participants.data} /> : participants.error ? <ErrorNote error={participants.error} /> : <Spinner />
+}
+
+function ParticipantsTable({ rows }: { rows: Participant[] }) {
+  const h = useHackathon()
+  const teamless = rows.filter((p) => !p.team_name).length
+  const teamCell = (p: Participant) => p.team_name ?? (p.looking_for_team ? 'Looking for a team' : 'No team')
+  const columns: Col<Participant>[] = [
+    {
+      title: 'Participant',
+      value: (p) => `${p.person.name} ${p.email} ${p.person.institution}`,
+      cell: (p) => (
+        <>
+          <p className="font-semibold">{p.person.name}</p>
+          <p className="text-xs text-stone-500">{p.person.institution || p.person.headline}</p>
+        </>
+      ),
+      priority: 1,
+    },
+    { title: 'Email', value: (p) => p.email ?? '', cell: (p) => <a className="text-brand-700 hover:underline" href={mailto([p.email])}>{p.email}</a>, priority: 3 },
+    {
+      title: 'Team',
+      value: teamCell,
+      cell: (p) => (p.team_name ? <span>{p.team_name}</span> : <Badge tone={p.looking_for_team ? 'amber' : 'grey'}>{teamCell(p)}</Badge>),
+      priority: 2,
+    },
+    { title: 'Registered', value: (p) => p.registered_at, cell: (p) => <span className="text-stone-600">{formatDate(p.registered_at)}</span>, priority: 4 },
+  ]
+  return (
+    <div className="overflow-hidden rounded-xl border border-stone-200 bg-white">
+      <DataTable
+        rows={rows}
+        columns={columns}
+        order={[0, 'asc']}
+        searchPlaceholder="Name, email, institution or team"
+        empty="Nobody has registered yet."
+        toolbar={
+          <>
+            <p className="text-sm text-stone-600"><span className="font-semibold text-ink">{count(rows.length, 'participant')}</span>, {teamless} without a team</p>
+            <Button
+              variant="secondary"
+              disabled={!rows.length}
+              onClick={() =>
+                downloadCsv(
+                  `${h.slug}-participants.csv`,
+                  ['Name', 'Email', 'Institution', 'Team', 'Registered'],
+                  rows.map((p) => [p.person.name, p.email ?? '', p.person.institution, teamCell(p), p.registered_at]),
+                )
+              }
+            >
+              Export CSV
+            </Button>
+          </>
+        }
+      />
     </div>
   )
 }

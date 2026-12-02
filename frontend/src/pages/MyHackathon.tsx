@@ -1,13 +1,13 @@
 /** A participant's own space for a hackathon: their team, teammates, project, and finding a team. */
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import type { FormEvent } from 'react'
 import { useAuth } from 'react-oidc-context'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { ApiError, api } from '../api'
 import type { Hackathon, MyTeam, Participant, Team, Teammate, TeamUpdate } from '../api'
-import { Announcements, KeyDates, ProjectLinks } from '../components/hackathon'
+import { Announcements, KeyDates, Person, ProjectLinks, initials } from '../components/hackathon'
 import {
   Badge, Button, Card, Empty, ErrorNote, Field, Input, LinkButton, Notice, PageHeader, Section, Select, Spinner,
   StatusBadge, Textarea, formatDateTime,
@@ -50,28 +50,6 @@ export default function MyHackathon() {
       </div>
     </>
   )
-}
-
-function Person({ person, children, onProfile }: { person: Teammate; children?: ReactNode; onProfile?: () => void }) {
-  return (
-    <div className="flex min-w-0 flex-1 items-start gap-3">
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-700 text-sm font-bold text-white" aria-hidden="true">{initials(person.name)}</span>
-      <div className="min-w-0 flex-1">
-        <p className="font-semibold">{person.name} {children}</p>
-        {(person.headline || person.institution) && <p className="text-sm text-stone-600">{[person.headline, person.institution].filter(Boolean).join(' · ')}</p>}
-        {person.skills.length > 0 && <p className="mt-1 flex flex-wrap gap-1">{person.skills.map((skill) => <Badge key={skill}>{skill}</Badge>)}</p>}
-        <p className="mt-1 flex gap-3 text-sm empty:hidden">
-          {person.github_url && <a className="font-semibold text-brand-700 hover:underline" href={person.github_url} target="_blank" rel="noreferrer">GitHub</a>}
-          {person.linkedin_url && <a className="font-semibold text-brand-700 hover:underline" href={person.linkedin_url} target="_blank" rel="noreferrer">LinkedIn</a>}
-        </p>
-        {onProfile && <Button variant="ghost" className="mt-2 px-0" onClick={onProfile}>View profile</Button>}
-      </div>
-    </div>
-  )
-}
-
-function initials(name: string) {
-  return name.split(/\s+/).filter(Boolean).map((part) => part[0]).slice(0, 2).join('').toUpperCase() || 'M'
 }
 
 // --- with a team -------------------------------------------------------------------

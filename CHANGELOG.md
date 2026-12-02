@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0 (2026-12-02)
+
+### Features
+
+- **Organisers see and manage team members** ([#37](https://github.com/MillionTechies/amt-community/pull/37))
+  - Open a team from the console to see each member's card and email, and email the whole team
+  - Make a member the team leader or remove them while the hackathon is open
+  - A Participants page lists everyone registered, their team and email, with CSV export
+  - Removals read "was removed from", and whoever made the change is no longer emailed about it
+
 ## 0.4.0 (2026-12-01)
 
 ### Features

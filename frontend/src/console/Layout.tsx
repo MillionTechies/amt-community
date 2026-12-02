@@ -27,6 +27,7 @@ const HACKATHON_SECTIONS: { to: string; label: string; icon: IconName }[] = [
   { to: '', label: 'Overview', icon: 'gauge' },
   { to: 'setup', label: 'Challenges and criteria', icon: 'target' },
   { to: 'teams', label: 'Teams', icon: 'users' },
+  { to: 'participants', label: 'Participants', icon: 'user' },
   { to: 'announcements', label: 'Announcements', icon: 'megaphone' },
   { to: 'judges', label: 'Judges', icon: 'gavel' },
   { to: 'leaderboard', label: 'Leaderboard', icon: 'podium' },
@@ -101,7 +102,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
             </div>
             <div className="space-y-0.5">
               {item.sections.map((s) => (
-                <NavLink key={s.to} end to={s.to ? `${item.base}/${s.to}` : item.base} className={navItem}>
+                <NavLink key={s.to} end={!s.to} to={s.to ? `${item.base}/${s.to}` : item.base} className={navItem}>
                   <NavIcon name={s.icon} />
                   {s.label}
                 </NavLink>

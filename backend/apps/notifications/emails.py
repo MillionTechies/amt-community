@@ -522,30 +522,29 @@ def queue_reminders(now=None) -> int:
 # --- hackathon teams ---------------------------------------------------------
 
 
-def team_membership_changed(team, actor, *, joined: bool) -> None:
-    """Notify existing teammates when someone joins or leaves, excluding the actor."""
-    from apps.hackathons.models import TeamMember
+TEAM_CHANGES = {"joined": "joined", "left": "left", "removed": "was removed from"}
 
-    action = "joined" if joined else "left"
+
+def team_membership_changed(team, person, change, *, by) -> None:
+    """Tell the rest of the team that `person` joined, left or was removed, sparing `by`, who did it."""
+    heading = f"{person.display_name} {TEAM_CHANGES[change]} {team.name}"
     workspace_url = f"{settings.COMMUNITY_URL.rstrip('/')}/hackathons/{team.hackathon.slug}/workspace"
-    recipients = TeamMember.objects.filter(team=team).select_related("profile").exclude(profile=actor)
-    subject = f"{actor.display_name} {action} {team.name}"
-    queued = []
-    for membership in recipients:
-        email = _queue(
-            "team_membership", membership.profile, subject,
-            key=f"team-membership:{team.pk}:{membership.profile.sub}:{actor.sub}:{action}:{timezone.now().date()}",
+    recipients = team.members.select_related("profile").exclude(profile__in=[person, by])
+    queued = [
+        _queue(
+            "team_membership", membership.profile, heading,
+            key=f"team-membership:{team.pk}:{membership.profile.sub}:{person.sub}:{change}:{timezone.now().date()}",
             preheader=f"Team activity for {team.hackathon.title}.",
-            eyebrow="Hackathon team", heading=f"{actor.display_name} {action} {team.name}",
+            eyebrow="Hackathon team", heading=heading,
             paragraphs=[
-                f"{actor.display_name} has {action} the team for {team.hackathon.title}.",
+                f"{heading}, in {team.hackathon.title}.",
                 "Open the team workspace to see the current members and project.",
             ],
             button_url=workspace_url, button_label="Open team workspace",
         )
-        if email:
-            queued.append(email)
-    deliver(queued)
+        for membership in recipients
+    ]
+    deliver([email for email in queued if email])
 
 
 # --- registrations -----------------------------------------------------------
