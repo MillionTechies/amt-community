@@ -1,10 +1,11 @@
 /** Pieces shared by the hackathon pages. */
 import { useQuery } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 
 import { api } from '../api'
-import type { Announcement, Hackathon, LeaderboardRow, Submission } from '../api'
+import type { Announcement, Hackathon, LeaderboardRow, Submission, Teammate } from '../api'
 import { RichText } from './RichText'
-import { Badge, Card, Section, formatDateTime } from './ui'
+import { Badge, Button, Card, Section, formatDateTime } from './ui'
 
 /** News from the organisers, newest first. */
 export function Announcements({ slug }: { slug: string }) {
@@ -108,5 +109,30 @@ export function Leaderboard({ rows }: { rows: LeaderboardRow[] }) {
         </li>
       ))}
     </ol>
+  )
+}
+
+/** Up to two initials for an avatar; "M" (member) when there is no name. */
+export function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).map((part) => part[0]).slice(0, 2).join('').toUpperCase() || 'M'
+}
+
+/** A hacker's card: avatar, name with badges, what they do, skills and links. Organisers also see the email. */
+export function Person({ person, email, children, onProfile }: { person: Teammate; email?: string; children?: ReactNode; onProfile?: () => void }) {
+  return (
+    <div className="flex min-w-0 flex-1 items-start gap-3">
+      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-700 text-sm font-bold text-white" aria-hidden="true">{initials(person.name)}</span>
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">{person.name} {children}</p>
+        {(person.headline || person.institution) && <p className="text-sm text-stone-600">{[person.headline, person.institution].filter(Boolean).join(' · ')}</p>}
+        {email && <a className="block truncate text-sm text-brand-700 hover:underline" href={`mailto:${email}`}>{email}</a>}
+        {person.skills.length > 0 && <p className="mt-1 flex flex-wrap gap-1">{person.skills.map((skill) => <Badge key={skill}>{skill}</Badge>)}</p>}
+        <p className="mt-1 flex gap-3 text-sm empty:hidden">
+          {person.github_url && <a className="font-semibold text-brand-700 hover:underline" href={person.github_url} target="_blank" rel="noreferrer">GitHub</a>}
+          {person.linkedin_url && <a className="font-semibold text-brand-700 hover:underline" href={person.linkedin_url} target="_blank" rel="noreferrer">LinkedIn</a>}
+        </p>
+        {onProfile && <Button variant="ghost" className="mt-2 px-0" onClick={onProfile}>View profile</Button>}
+      </div>
+    </div>
   )
 }

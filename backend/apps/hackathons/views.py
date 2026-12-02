@@ -35,6 +35,8 @@ from apps.hackathons.serializers import (
     JoinByCodeSerializer,
     JoinTeamSerializer,
     JudgeSerializer,
+    ManagedParticipantSerializer,
+    ManagedTeamSerializer,
     MyTeamSerializer,
     ParticipantSerializer,
     RegistrationSerializer,
@@ -276,7 +278,8 @@ class HackathonViewSet(viewsets.ModelViewSet):
         self._require_participant_or_manager(hackathon)
         teams = dict(hackathon.team_members.values_list("profile_id", "team__name"))
         registrations = hackathon.participants.select_related("profile")
-        return Response(ParticipantSerializer(registrations, many=True, context={"teams": teams}).data)
+        serializer = ManagedParticipantSerializer if self._can_manage(hackathon) else ParticipantSerializer
+        return Response(serializer(registrations, many=True, context={"teams": teams}).data)
 
     @action(detail=True, methods=["get", "post"])
     def teams(self, request, slug=None):
@@ -287,7 +290,8 @@ class HackathonViewSet(viewsets.ModelViewSet):
             teams = hackathon.teams.prefetch_related("members__profile").select_related(
                 "submission", "hackathon"
             )
-            return Response(TeamSerializer(teams, many=True).data)
+            serializer = ManagedTeamSerializer if self._can_manage(hackathon) else TeamSerializer
+            return Response(serializer(teams, many=True).data)
         data = CreateTeamSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         team = participation.create_team(hackathon, access.profile_of(request), data.validated_data["name"])
@@ -360,19 +364,7 @@ class HackathonViewSet(viewsets.ModelViewSet):
         membership = self._my_membership(hackathon)
         if hackathon.status != Status.PUBLISHED:
             raise ValidationError("Teams are fixed once judging starts.")
-        team = membership.team
-        profile = access.profile_of(request)
-        with transaction.atomic():
-            membership.delete()
-            TeamUpdate.objects.create(team=team, author=profile, kind=TeamUpdate.Kind.MEMBER_LEFT, text=f"{profile.display_name} left the team")
-            successor = team.members.first()
-            if successor is None:
-                team.delete()
-            elif membership.is_leader:
-                successor.is_leader = True
-                successor.save(update_fields=["is_leader"])
-        if team.pk:
-            emails.team_membership_changed(team, profile, joined=False)
+        participation.leave(membership, by=access.profile_of(request))
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["delete"], url_path=r"my-team/members/(?P<member_id>\d+)")
@@ -386,11 +378,29 @@ class HackathonViewSet(viewsets.ModelViewSet):
         member = get_object_or_404(membership.team.members, id=member_id)
         if member.id == membership.id:
             raise ValidationError("To go yourself, leave the team.")
-        member_profile = member.profile
-        member.delete()
-        TeamUpdate.objects.create(team=membership.team, author=member_profile, kind=TeamUpdate.Kind.MEMBER_LEFT, text=f"{member_profile.display_name} left the team")
-        emails.team_membership_changed(membership.team, member_profile, joined=False)
+        participation.leave(member, by=membership.profile)
         return self._my_team_response(membership.team)
+
+    def _organised_member(self, team_id, member_id):
+        hackathon = self._manageable()
+        if hackathon.status != Status.PUBLISHED:
+            raise ValidationError("Teams are fixed once judging starts.")
+        return get_object_or_404(
+            TeamMember.objects.select_related("team__hackathon", "profile"),
+            hackathon=hackathon, team_id=team_id, id=member_id,
+        )
+
+    @action(detail=True, methods=["delete"], url_path=r"teams/(?P<team_id>\d+)/members/(?P<member_id>\d+)")
+    def remove_team_member(self, request, slug=None, team_id=None, member_id=None):
+        """An organiser takes someone out of a team. They stay registered."""
+        participation.leave(self._organised_member(team_id, member_id), by=access.profile_of(request))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=["post"], url_path=r"teams/(?P<team_id>\d+)/members/(?P<member_id>\d+)/leader")
+    def make_team_leader(self, request, slug=None, team_id=None, member_id=None):
+        """An organiser hands a team's leadership to one of its members."""
+        participation.make_leader(self._organised_member(team_id, member_id))
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     # --- submissions and judging ------------------------------------------
 

@@ -259,4 +259,10 @@ Confirmed team members share a team workspace at `/hackathons/<slug>/workspace`.
 - `PATCH/DELETE /api/hackathons/<slug>/my-team/updates/<id>/` — authors edit/delete their posts; team leaders may moderate discussion posts.
 - `GET /api/hackathons/<slug>/my-team/members/<sub>/profile/` — view an approved public profile subset for a confirmed team member.
 
+Organisers manage teams from the console (`/manage/hackathons/<slug>/teams`): opening a team shows each member's card with their email, an "Email team" link, and, while the hackathon is open, buttons to make a member the leader or remove them. A Participants page lists everyone registered, their team (or whether they are looking for one) and email, with CSV export.
+
+- `GET /api/hackathons/<slug>/teams/` and `GET /api/hackathons/<slug>/participants/` — managers also get each person's `email`; participants never do.
+- `DELETE /api/hackathons/<slug>/teams/<team_id>/members/<member_id>/` — an organiser removes a member. They stay registered; leadership passes on; an empty team is deleted; the rest of the team is emailed.
+- `POST /api/hackathons/<slug>/teams/<team_id>/members/<member_id>/leader/` — an organiser hands leadership to that member.
+
 `TeamUpdate` stores discussion posts and team activity (creation, joins, leaves and project updates). Pending invitations do not receive workspace access. Public profiles expose name, headline, institution, skills and GitHub/LinkedIn links, not email or biography fields. Join and leave events queue existing outbound email notifications for remaining team members.

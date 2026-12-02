@@ -322,6 +322,121 @@ describe('HackathonTeams', () => {
     await user.click(screen.getByRole('button', { name: 'Export CSV' }))
     expect(downloads.name()).toBe('climate-hack-teams.csv')
     expect(await downloads.text()).toBe('"Team","Members","Size","Submitted"\n"Rockets","Wanjiru; Otieno","2","yes"\n"Comets","Wanjiru Kamau","1","no"')
+
+    fireEvent.click(within(bodyRows()[1]).getAllByRole('cell')[0])
+    expect(currentPath()).toBe(`${BASE}/teams/1`)
+  })
+})
+
+describe('HackathonTeam', () => {
+  const rockets = team({ id: 1, name: 'Rockets', has_submission: true, is_open: true, spots_left: 0, members: [
+    { id: 1, person: teammate({ sub: 'user-1', name: 'Wanjiru', institution: 'JKUAT' }), is_leader: true, email: 'wanjiru@example.com' },
+    { id: 2, person: teammate({ name: 'Otieno' }), is_leader: false, email: 'otieno@example.com' },
+  ] })
+  const comets = team({ id: 2, name: 'Comets' })
+  const card = (name: string) => within(screen.getByText(name).closest('li')!)
+
+  it('shows each member and how to reach them, and changes who leads and who stays', async () => {
+    const { user, fetch } = open('/teams/1', {}, {
+      [`GET ${API}/teams/`]: [rockets, comets],
+      [`POST ${API}/teams/1/members/2/leader/`]: sequence(reply(400, { detail: 'Teams are fixed once judging starts.' }), reply(204)),
+      [`DELETE ${API}/teams/1/members/2/`]: sequence(reply(400, { detail: 'Teams are fixed once judging starts.' }), reply(204)),
+    })
+
+    expect(await screen.findByRole('heading', { name: 'Rockets · 2 members' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Email team' })).toHaveAttribute('href', 'mailto:wanjiru@example.com,otieno@example.com')
+    expect(card('Otieno').getByRole('link', { name: 'otieno@example.com' })).toHaveAttribute('href', 'mailto:otieno@example.com')
+    expect(card('Wanjiru').getByText('Leader')).toBeInTheDocument()
+    expect(card('Wanjiru').queryByRole('button', { name: 'Make leader' })).not.toBeInTheDocument()
+    expect(screen.getByText('Project submitted')).toBeInTheDocument()
+    expect(screen.getByText('Open to join')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '← All teams' })).toHaveAttribute('href', `${BASE}/teams`)
+
+    await user.click(card('Otieno').getByRole('button', { name: 'Make leader' }))
+    await answer(user, 'Cancel')
+    await user.click(card('Otieno').getByRole('button', { name: 'Make leader' }))
+    await answer(user, 'Make leader')
+    expect(await screen.findByText('Could not change the leader')).toBeInTheDocument()
+    await user.click(card('Otieno').getByRole('button', { name: 'Make leader' }))
+    await answer(user, 'Make leader')
+    expect(await screen.findByText('Otieno now leads Rockets.')).toBeInTheDocument()
+
+    await user.click(card('Wanjiru').getByRole('button', { name: 'Remove' }))
+    expect(screen.getByText(/Leadership passes to the longest-standing member/)).toBeInTheDocument()
+    await answer(user, 'Cancel')
+    await user.click(card('Otieno').getByRole('button', { name: 'Remove' }))
+    expect(screen.getByText('They stay registered for the hackathon. The rest of the team is emailed.')).toBeInTheDocument()
+    await answer(user, 'Remove')
+    expect(await screen.findByText('Could not remove the member')).toBeInTheDocument()
+    await user.click(card('Otieno').getByRole('button', { name: 'Remove' }))
+    await answer(user, 'Remove')
+    expect(await screen.findByText('Otieno is no longer in Rockets.')).toBeInTheDocument()
+    expect(callsTo(fetch, `DELETE ${API}/teams/1/members/2/`)).toHaveLength(2)
+  })
+
+  it('deletes the team with its last member and goes back to the list', async () => {
+    const { user } = open('/teams/2', {}, {
+      [`GET ${API}/teams/`]: sequence([rockets, comets], [rockets]),
+      [`DELETE ${API}/teams/2/members/1/`]: reply(204),
+    })
+
+    expect(await screen.findByRole('heading', { name: 'Comets · 1 member' })).toBeInTheDocument()
+    expect(screen.getByText('No project yet')).toBeInTheDocument()
+    expect(screen.getByText('3 spots left')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Email team' })).toHaveAttribute('href', 'mailto:')
+    await user.click(screen.getByRole('button', { name: 'Remove' }))
+    expect(screen.getByText('They are the last member, so the team is deleted. They stay registered for the hackathon.')).toBeInTheDocument()
+    await answer(user, 'Remove')
+    expect(await screen.findByText('Wanjiru Kamau is no longer in Comets.')).toBeInTheDocument()
+    await waitFor(() => expect(currentPath()).toBe(`${BASE}/teams`))
+  })
+
+  it('locks teams once judging starts, and says when a team is gone', async () => {
+    const judging = open('/teams/1', { status: 'judging' }, { [`GET ${API}/teams/`]: [rockets] })
+    expect(await screen.findByText('Teams are fixed once judging starts.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument()
+    judging.unmount()
+
+    open('/teams/9', {}, { [`GET ${API}/teams/`]: [rockets] })
+    expect(await screen.findByText('This team no longer exists.')).toBeInTheDocument()
+  })
+})
+
+describe('HackathonParticipants', () => {
+  const registered = '2026-11-01T09:00:00Z'
+  const participants = [
+    { id: 1, person: teammate({ name: 'Wanjiru', institution: 'JKUAT' }), looking_for_team: false, team_name: 'Rockets', registered_at: registered, email: 'wanjiru@example.com' },
+    { id: 2, person: teammate({ name: 'Otieno', headline: 'Designer' }), looking_for_team: true, team_name: null, registered_at: registered, email: 'otieno@example.com' },
+    { id: 3, person: teammate({ name: 'Akinyi' }), looking_for_team: false, team_name: null, registered_at: registered },
+  ]
+  const row = (name: string) => within(bodyRows().find((r) => r.textContent?.includes(name))!)
+
+  it('lists everyone registered, their team and email, and exports them', async () => {
+    const downloads = captureDownloads()
+    const { user } = open('/participants', {}, { [`GET ${API}/participants/`]: participants })
+
+    expect(await screen.findByText('3 participants')).toBeInTheDocument()
+    expect(screen.getByText(/2 without a team/)).toBeInTheDocument()
+    expect(row('Wanjiru').getByText('JKUAT')).toBeInTheDocument()
+    expect(row('Wanjiru').getByText('Rockets')).toBeInTheDocument()
+    expect(row('Wanjiru').getByRole('link', { name: 'wanjiru@example.com' })).toHaveAttribute('href', 'mailto:wanjiru@example.com')
+    expect(row('Otieno').getByText('Designer')).toBeInTheDocument()
+    expect(row('Otieno').getByText('Looking for a team')).toBeInTheDocument()
+    expect(row('Akinyi').getByText('No team')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }))
+    expect(downloads.name()).toBe('climate-hack-participants.csv')
+    expect(await downloads.text()).toContain(`"Akinyi","","","No team","${registered}"`)
+  })
+
+  it('says when nobody has registered, or the list did not load', async () => {
+    const empty = open('/participants', {}, { [`GET ${API}/participants/`]: [] })
+    expect(await screen.findByText('Nobody has registered yet.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Export CSV' })).toBeDisabled()
+    empty.unmount()
+
+    open('/participants', {}, { [`GET ${API}/participants/`]: reply(500, { detail: 'Server error.' }) })
+    expect(await screen.findByText('Server error.')).toBeInTheDocument()
   })
 })
 

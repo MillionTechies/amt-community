@@ -6,7 +6,7 @@ import EventForm from '../pages/EventForm'
 import HackathonForm from '../pages/HackathonForm'
 import EventWorkspace, { EventCheckIn, EventContent, EventFeedback, EventOverview, EventRegistrations } from './EventWorkspace'
 import HackathonWorkspace, {
-  HackathonAnnouncements, HackathonJudges, HackathonLeaderboard, HackathonOverview, HackathonSetup, HackathonTeams,
+  HackathonAnnouncements, HackathonJudges, HackathonLeaderboard, HackathonOverview, HackathonParticipants, HackathonSetup, HackathonTeam, HackathonTeams,
 } from './HackathonWorkspace'
 import Configuration from './Configuration'
 import Integrations from './Integrations'
@@ -36,6 +36,8 @@ export default function ConsoleApp() {
         <Route index element={<HackathonOverview />} />
         <Route path="setup" element={<HackathonSetup />} />
         <Route path="teams" element={<HackathonTeams />} />
+        <Route path="teams/:teamId" element={<HackathonTeam />} />
+        <Route path="participants" element={<HackathonParticipants />} />
         <Route path="announcements" element={<HackathonAnnouncements />} />
         <Route path="judges" element={<HackathonJudges />} />
         <Route path="leaderboard" element={<HackathonLeaderboard />} />
