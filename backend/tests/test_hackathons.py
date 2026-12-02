@@ -414,6 +414,53 @@ def test_leaders_remove_members_until_judging_starts(bob, carol, hackathon):
     assert carol.post(url("hackathon-leave-team", hackathon)).json() == ["Teams are fixed once judging starts."]
     Hackathon.objects.filter(pk=hackathon.pk).update(status=Status.PUBLISHED)
     assert [m["person"]["name"] for m in bob.delete(remove_carol).json()["members"]] == ["Bob"]
+    assert not OutboundEmail.objects.filter(kind="team_membership").exists()
+
+
+def test_organisers_see_how_to_reach_participants_and_teammates_do_not(admin, bob, carol, hackathon):
+    make_team(hackathon, bob)
+    baker.make(Participant, hackathon=hackathon, profile=carol.profile, looking_for_team=True)
+    teams = url("hackathon-teams", hackathon)
+    participants = url("hackathon-participants", hackathon)
+
+    assert admin.get(teams).json()[0]["members"][0]["email"] == "bob@example.com"
+    assert [(p["email"], p["team_name"]) for p in admin.get(participants).json()] == [
+        ("bob@example.com", "Byte Me"), ("carol@example.com", None),
+    ]
+    assert "email" not in bob.get(teams).json()[0]["members"][0]
+    assert "email" not in bob.get(participants).json()[0]
+
+
+def test_organisers_remove_members_and_hand_over_leadership(admin, bob, carol, dan, org):
+    hackathon = make_hackathon(org, max_team_size=3)
+    team = make_team(hackathon, bob, carol, dan)
+    bob_id, carol_id, dan_id = team.members.values_list("id", flat=True)
+    other = make_team(make_hackathon(org, title="Other"), admin)
+
+    def member_url(name, member_id, team_id=team.id):
+        return url(name, hackathon, team_id=team_id, member_id=member_id)
+
+    assert bob.delete(member_url("hackathon-remove-team-member", carol_id)).status_code == 403
+    assert admin.delete(member_url("hackathon-remove-team-member", carol_id, other.id)).status_code == 404
+    assert admin.post(member_url("hackathon-make-team-leader", dan_id)).status_code == 204
+    assert list(team.members.values_list("profile__full_name", "is_leader")) == [
+        ("Bob", False), ("Carol", False), ("Dan", True),
+    ]
+
+    assert admin.delete(member_url("hackathon-remove-team-member", carol_id)).status_code == 204
+    assert team.updates.get().text == "Carol was removed from the team"
+    assert sorted(OutboundEmail.objects.filter(kind="team_membership").values_list("to", "subject")) == [
+        ("bob@example.com", "Carol was removed from Byte Me"), ("dan@example.com", "Carol was removed from Byte Me"),
+    ]
+    assert Participant.objects.filter(hackathon=hackathon, profile=carol.profile).exists()
+
+    assert admin.delete(member_url("hackathon-remove-team-member", dan_id)).status_code == 204
+    assert team.members.get().is_leader is True
+    Hackathon.objects.filter(pk=hackathon.pk).update(status=Status.JUDGING)
+    assert admin.delete(member_url("hackathon-remove-team-member", bob_id)).json() == ["Teams are fixed once judging starts."]
+    Hackathon.objects.filter(pk=hackathon.pk).update(status=Status.PUBLISHED)
+    assert admin.delete(member_url("hackathon-remove-team-member", bob_id)).status_code == 204
+    assert not Team.objects.filter(pk=team.pk).exists()
 
 
 def test_teams_submit_their_project_before_the_deadline(bob, carol, org):

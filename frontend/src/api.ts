@@ -325,12 +325,16 @@ export interface Participant {
   looking_for_team: boolean
   team_name: string | null
   registered_at: string
+  /** Only the hackathon's organisers see it. */
+  email?: string
 }
 
 export interface TeamMember {
   id: number
   person: Teammate
   is_leader: boolean
+  /** Only the hackathon's organisers see it. */
+  email?: string
 }
 
 export interface Submission {
