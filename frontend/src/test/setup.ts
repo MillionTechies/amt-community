@@ -14,6 +14,7 @@ vi.mock('react-oidc-context', async (importOriginal) => ({
 afterEach(() => {
   cleanup()
   sessionStorage.clear()
+  localStorage.clear()
   signOut()
   setToken(undefined)
   vi.unstubAllGlobals()

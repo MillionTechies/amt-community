@@ -13,11 +13,12 @@ import { Icon } from '../components/icons'
 import { RichText } from '../components/RichText'
 import { RichTextEditor } from '../components/RichTextEditor'
 import {
-  Badge, Button, Empty, ErrorNote, Field, Input, LinkButton, Notice, Spinner, StatusBadge,
+  Badge, Button, DraftNotice, Empty, ErrorNote, Field, Input, LinkButton, Notice, Spinner, StatusBadge,
   formatDateTime, formatRange, label,
 } from '../components/ui'
 import { useConfirm, useToast } from '../components/feedback'
 import type { ConfirmOptions, ToastOptions } from '../components/feedback'
+import { useDraft } from '../drafts'
 import { useAct } from '../hooks'
 import { EVENT_TYPE_LABELS } from '../pages/Events'
 import { DailyBars } from './charts'
@@ -451,7 +452,7 @@ export function EventContent() {
   const { slug: id } = useEvent()
   const announcements = useQuery({ queryKey: ['event', String(id), 'announcements'], queryFn: () => api<Announcement[]>(`/events/${id}/announcements/`) })
   const resources = useQuery({ queryKey: ['event', String(id), 'resources'], queryFn: () => api<Resource[]>(`/events/${id}/resources/`) })
-  const [note, setNote] = useState({ title: '', body: '', notify: true })
+  const [note, setNote, draft] = useDraft(`event-announcement:${id}`, { title: '', body: '', notify: true })
   const [link, setLink] = useState({ title: '', url: '', description: '' })
   const post = useAct(() => api<Announcement & { emailed_to?: number }>(`/events/${id}/announcements/`, { method: 'POST', body: note }))
   const add = useAct(() => api(`/events/${id}/resources/`, { method: 'POST', body: link }))
@@ -471,8 +472,9 @@ export function EventContent() {
     <div className="grid gap-6 lg:grid-cols-2">
       <Panel title="Announcements">
         <p className="mb-4 text-sm text-stone-600">Shown on the event page to everyone registered.</p>
+        <div className="mb-3"><DraftNotice restored={draft.restored} /></div>
         <form className="space-y-3" onSubmit={submit(post, () => {
-          setNote({ title: '', body: '', notify: note.notify })
+          draft.reset({ title: '', body: '', notify: note.notify })
           toast({ title: 'Announcement posted', message: note.notify ? 'It is on the event page and was emailed to everyone registered.' : 'It is on the event page.' })
         })}>
           <Field label="Title"><Input required value={note.title} onChange={(ev) => setNote({ ...note, title: ev.target.value })} /></Field>

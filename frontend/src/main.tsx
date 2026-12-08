@@ -5,8 +5,8 @@ import { AuthProvider } from 'react-oidc-context'
 import { BrowserRouter } from 'react-router-dom'
 
 import App from './App'
-import { ApiError } from './api'
-import { oidcConfig } from './auth'
+import { ApiError, setTokenRenewer } from './api'
+import { oidcConfig, renewSignIn, resumeSignIn } from './auth'
 import { FeedbackProvider } from './components/feedback'
 import './index.css'
 
@@ -21,7 +21,9 @@ const queryClient = new QueryClient({
   },
 })
 
-createRoot(document.getElementById('root')!).render(
+setTokenRenewer(renewSignIn)
+
+void resumeSignIn().finally(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AuthProvider {...oidcConfig}>
       <QueryClientProvider client={queryClient}>
@@ -33,4 +35,4 @@ createRoot(document.getElementById('root')!).render(
       </QueryClientProvider>
     </AuthProvider>
   </StrictMode>,
-)
+))

@@ -90,4 +90,26 @@ describe('Judging page', () => {
       scores: [{ criterion: 1, value: 8 }, { criterion: 2, value: 4 }],
     })
   })
+
+  it('keeps unsaved scores through a reload or a fresh sign-in, until they are saved', async () => {
+    mockFetch({
+      'GET /hackathons/climate-hack/': hackathon({ is_judge: true, status: 'judging', criteria }),
+      'GET /hackathons/climate-hack/submissions/': [judged()],
+      'PUT /hackathons/climate-hack/submissions/1/evaluation/': {},
+    })
+    const first = open()
+    await first.user.type(await screen.findByRole('spinbutton', { name: 'Impact (0 to 10)' }), '6')
+    await first.user.type(screen.getByRole('textbox', { name: 'Comment (optional)' }), 'Half way')
+    first.unmount()
+
+    const { user } = open()
+    expect(await screen.findByRole('spinbutton', { name: 'Impact (0 to 10)' })).toHaveValue(6)
+    expect(screen.getByRole('textbox', { name: 'Comment (optional)' })).toHaveValue('Half way')
+    expect(screen.getByText(/We kept your unsaved changes/)).toBeInTheDocument()
+    await user.type(screen.getByRole('spinbutton', { name: 'Code (0 to 5)' }), '2')
+    await user.click(screen.getByRole('button', { name: 'Save scores' }))
+    expect(await screen.findByText('Scores saved.')).toBeInTheDocument()
+    expect(screen.queryByText(/We kept your unsaved changes/)).not.toBeInTheDocument()
+    expect(localStorage.length).toBe(0)
+  })
 })

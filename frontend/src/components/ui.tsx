@@ -153,6 +153,11 @@ export function Notice({ children, tone = 'green' }: { children: ReactNode; tone
   return <div className={cx('rounded-lg border px-3 py-2 text-sm', style)}>{children}</div>
 }
 
+/** Says the form holds unsaved work from an earlier visit, put back for the member. */
+export function DraftNotice({ restored }: { restored: boolean }) {
+  return restored ? <Notice tone="amber">We kept your unsaved changes. Save them when you are ready.</Notice> : null
+}
+
 export function Empty({ children }: { children: ReactNode }) {
   return (
     <div className="rounded-xl border border-dashed border-stone-300 px-6 py-12 text-center text-stone-600">
