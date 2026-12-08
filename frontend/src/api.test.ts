@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { ApiError, api, setToken, uploadImage } from './api'
+import { ApiError, api, setToken, setTokenRenewer, uploadImage } from './api'
 import { callsTo, mockFetch, mockFetchOffline, reply, sentBody, sequence } from './test/fetch'
 
 const failure = (promise: Promise<unknown>) => promise.then(() => Promise.reject(new Error('expected a failure')), (e: ApiError) => e)
@@ -81,5 +81,30 @@ describe('uploadImage', () => {
 
     mockFetchOffline()
     expect((await failure(uploadImage(file))).status).toBe(0)
+  })
+})
+
+describe('an expired token', () => {
+  const expiring = () => mockFetch({
+    'GET /me/': (init: RequestInit) =>
+      (init.headers as Record<string, string>).Authorization === 'Bearer fresh' ? { sub: 'user-1' } : reply(401, { detail: 'Token expired.' }),
+  })
+
+  it('is reported when it cannot be renewed, and never renewed for a visitor', async () => {
+    const fetch = expiring()
+    expect((await failure(api('/me/'))).status).toBe(401)
+    setToken('stale')
+    expect((await failure(api('/me/'))).message).toBe('Token expired.')
+    expect(callsTo(fetch, 'GET /me/')).toHaveLength(2)
+  })
+
+  it('is renewed once for requests turned away together, which then go through', async () => {
+    const fetch = expiring()
+    const renew = vi.fn(async () => 'fresh')
+    setTokenRenewer(renew)
+    setToken('stale')
+    await expect(Promise.all([api('/me/'), api('/me/')])).resolves.toEqual([{ sub: 'user-1' }, { sub: 'user-1' }])
+    expect(renew).toHaveBeenCalledOnce()
+    expect(callsTo(fetch, 'GET /me/')).toHaveLength(4)
   })
 })

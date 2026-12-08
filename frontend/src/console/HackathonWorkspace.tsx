@@ -14,10 +14,11 @@ import { PendingInvitations } from '../components/invitations'
 import { RichText } from '../components/RichText'
 import { RichTextEditor } from '../components/RichTextEditor'
 import {
-  Badge, Button, Empty, ErrorNote, Field, Input, Notice, Spinner, StatusBadge, Textarea, formatDate, formatDateTime,
+  Badge, Button, DraftNotice, Empty, ErrorNote, Field, Input, Notice, Spinner, StatusBadge, Textarea, formatDate, formatDateTime,
 } from '../components/ui'
 import { useConfirm, useToast } from '../components/feedback'
 import type { ConfirmOptions, ToastOptions } from '../components/feedback'
+import { useDraft } from '../drafts'
 import { useAct } from '../hooks'
 import { ConsoleHeader, Kpi, Meter, Panel, relative } from './shared'
 
@@ -799,7 +800,7 @@ export function HackathonAnnouncements() {
   const h = useHackathon()
   const path = `/hackathons/${h.slug}/announcements/`
   const announcements = useQuery({ queryKey: ['hackathon', h.slug, 'announcements'], queryFn: () => api<Announcement[]>(path) })
-  const [note, setNote] = useState({ title: '', body: '', notify: true })
+  const [note, setNote, draft] = useDraft(`hackathon-announcement:${h.slug}`, { title: '', body: '', notify: true })
   const post = useAct(() => api<Announcement & { emailed_to?: number }>(path, { method: 'POST', body: note }))
   const remove = useAct((id: number) => api(`${path}${id}/`, { method: 'DELETE' }))
   const confirm = useConfirm()
@@ -808,7 +809,7 @@ export function HackathonAnnouncements() {
     ev.preventDefault()
     post.mutate(undefined, {
       onSuccess: (posted) => {
-        setNote({ title: '', body: '', notify: note.notify })
+        draft.reset({ title: '', body: '', notify: note.notify })
         const sent = posted.emailed_to
         toast({
           title: 'Announcement posted',
@@ -828,6 +829,7 @@ export function HackathonAnnouncements() {
       <div className="lg:col-span-2">
         <Panel title="New announcement">
           <p className="mb-4 text-sm text-stone-600">Shown on the hackathon page. Use it for schedule changes, reminders and results news.</p>
+          <div className="mb-3"><DraftNotice restored={draft.restored} /></div>
           <form className="space-y-3" onSubmit={submit}>
             <Field label="Title">
               <Input required maxLength={200} value={note.title} onChange={(ev) => setNote({ ...note, title: ev.target.value })} />

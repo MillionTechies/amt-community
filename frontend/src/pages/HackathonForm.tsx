@@ -6,12 +6,13 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api } from '../api'
 import type { Hackathon, Prize } from '../api'
 import {
-  Button, Card, Empty, ErrorNote, Field, Input, PageHeader, Select, Spinner, Textarea,
+  Button, Card, DraftNotice, Empty, ErrorNote, Field, Input, PageHeader, Select, Spinner, Textarea,
   fromLocalInput, toLocalInput,
 } from '../components/ui'
 import { Icon } from '../components/icons'
 import { CoverField } from '../components/CoverField'
 import { RichTextEditor } from '../components/RichTextEditor'
+import { useDraft } from '../drafts'
 import { useAct, useMe } from '../hooks'
 
 const blank = {
@@ -96,8 +97,8 @@ export default function HackathonForm() {
     queryFn: () => api<Hackathon>(`/hackathons/${slug}/`),
     enabled: !!slug,
   })
-  const [form, setForm] = useState(blank)
-  const [prizes, setPrizes] = useState<Prize[]>([emptyPrize()])
+  const [form, setForm, draft] = useDraft(`hackathon:${slug ?? 'new'}`, blank)
+  const [prizes, setPrizes, prizesDraft] = useDraft<Prize[]>(`hackathon-prizes:${slug ?? 'new'}`, [emptyPrize()])
   const [listed, setListed] = useState(true)
   const set = (field: keyof typeof blank) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [field]: e.target.value }))
@@ -105,7 +106,7 @@ export default function HackathonForm() {
   useEffect(() => {
     const h = existing.data
     if (!h) return
-    setForm({
+    draft.load({
       organization_id: h.organization.id,
       title: h.title,
       tagline: h.tagline,
@@ -122,9 +123,9 @@ export default function HackathonForm() {
       min_team_size: String(h.min_team_size),
       max_team_size: String(h.max_team_size),
     })
-    setPrizes(h.prizes.length ? h.prizes : [emptyPrize()])
+    prizesDraft.load(h.prizes.length ? h.prizes : [emptyPrize()])
     setListed(h.listed)
-  }, [existing.data])
+  }, [existing.data, draft, prizesDraft])
 
   const organizationId = form.organization_id || organizations[0]?.id || ''
   const save = useAct(() =>
@@ -148,7 +149,13 @@ export default function HackathonForm() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    save.mutate(undefined, { onSuccess: (h) => navigate(`/manage/hackathons/${h.slug}`) })
+    save.mutate(undefined, {
+      onSuccess: (h) => {
+        draft.discard()
+        prizesDraft.discard()
+        navigate(`/manage/hackathons/${h.slug}`)
+      },
+    })
   }
 
   return (
@@ -156,6 +163,7 @@ export default function HackathonForm() {
       {/* When editing, the console's workspace header already names the hackathon. */}
       {!slug && <PageHeader title="Create hackathon" subtitle='It is saved as a draft. Add challenges and judging criteria, then publish.' />}
       <Card className="space-y-5">
+        <DraftNotice restored={draft.restored || prizesDraft.restored} />
         {!slug && organizations.length > 1 && (
           <Field label="Organisation">
             <Select value={organizationId} onChange={set('organization_id')}>

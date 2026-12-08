@@ -2,9 +2,50 @@
 
 const BASE = import.meta.env.VITE_API_URL
 let currentToken: string | undefined
+let renewToken: () => Promise<string | undefined> = async () => undefined
+let renewing: Promise<string | undefined> | undefined
 
 export function setToken(token: string | undefined) {
   currentToken = token
+}
+
+/**
+ * How to get a fresh access token when the API says the current one has run out.
+ * Sign-ins renew themselves in the background, but a laptop that slept or a tab the
+ * browser paused can miss the moment; this keeps the request from failing.
+ * `renew` resolves to undefined when it cannot.
+ */
+export function setTokenRenewer(renew: () => Promise<string | undefined>) {
+  renewToken = renew
+}
+
+/** One renewal at a time: a page firing ten requests at once refreshes the token once. */
+function renewOnce() {
+  renewing ??= renewToken().finally(() => {
+    renewing = undefined
+  })
+  return renewing
+}
+
+/** Fetch with the token, renewing it and trying once more if it has expired. */
+async function send(url: string, init: RequestInit & { headers: Record<string, string> }): Promise<Response> {
+  const attempt = async () => {
+    const headers = currentToken ? { ...init.headers, Authorization: `Bearer ${currentToken}` } : init.headers
+    try {
+      return await fetch(url, { ...init, headers })
+    } catch {
+      throw new ApiError(0, 'Could not reach the server. Check your connection and try again.')
+    }
+  }
+  const response = await attempt()
+  if (response.status === 401 && currentToken) {
+    const token = await renewOnce()
+    if (token) {
+      currentToken = token
+      return attempt()
+    }
+  }
+  return response
 }
 
 export class ApiError extends Error {
@@ -37,18 +78,12 @@ export async function api<T = unknown>(
   options: { method?: string; body?: unknown } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {}
-  if (currentToken) headers.Authorization = `Bearer ${currentToken}`
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
-  let response: Response
-  try {
-    response = await fetch(`${BASE}/api${path}`, {
-      method: options.method ?? 'GET',
-      headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    })
-  } catch {
-    throw new ApiError(0, 'Could not reach the server. Check your connection and try again.')
-  }
+  const response = await send(`${BASE}/api${path}`, {
+    method: options.method ?? 'GET',
+    headers,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  })
   if (response.status === 204) return undefined as T
   const body = await response.json().catch(() => null)
   if (!response.ok) throw toError(response.status, body)
@@ -59,14 +94,7 @@ export async function api<T = unknown>(
 export async function uploadImage(file: File): Promise<string> {
   const body = new FormData()
   body.append('file', file)
-  const headers: Record<string, string> = {}
-  if (currentToken) headers.Authorization = `Bearer ${currentToken}`
-  let response: Response
-  try {
-    response = await fetch(`${BASE}/api/uploads/`, { method: 'POST', headers, body })
-  } catch {
-    throw new ApiError(0, 'Could not reach the server. Check your connection and try again.')
-  }
+  const response = await send(`${BASE}/api/uploads/`, { method: 'POST', headers: {}, body })
   const data = await response.json().catch(() => null)
   if (!response.ok) throw toError(response.status, data)
   return (data as { url: string }).url

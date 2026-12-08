@@ -1,17 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 
 import { ApiError, api } from '../api'
 import type { CommunityEvent } from '../api'
 import {
-  Button, Card, Empty, ErrorNote, Field, Input, PageHeader, Select, Spinner, Textarea,
+  Button, Card, DraftNotice, Empty, ErrorNote, Field, Input, PageHeader, Select, Spinner, Textarea,
   fromLocalInput, toLocalInput,
 } from '../components/ui'
 import { detectMeeting } from '../meetings'
 import { CoverField } from '../components/CoverField'
 import { RichTextEditor } from '../components/RichTextEditor'
+import { useDraft } from '../drafts'
 import { useAct, useMe } from '../hooks'
 import { EVENT_TYPES, EVENT_TYPE_LABELS } from './Events'
 
@@ -43,14 +44,14 @@ export default function EventForm() {
     queryFn: () => api<CommunityEvent>(`/events/${slug}/`),
     enabled: !!slug,
   })
-  const [form, setForm] = useState(blank)
+  const [form, setForm, draft] = useDraft(`event:${slug ?? 'new'}`, blank)
   const set = (field: keyof typeof blank) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [field]: e.target.value }))
 
   useEffect(() => {
     const e = existing.data
     if (!e) return
-    setForm({
+    draft.load({
       organization_id: e.organization.id,
       title: e.title,
       summary: e.summary,
@@ -66,7 +67,7 @@ export default function EventForm() {
       capacity: e.capacity === null ? '' : String(e.capacity),
       eligibility: e.eligibility,
     })
-  }, [existing.data])
+  }, [existing.data, draft])
 
   const organizationId = form.organization_id || organizations[0]?.id || ''
   const save = useAct(() =>
@@ -89,7 +90,12 @@ export default function EventForm() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    save.mutate(undefined, { onSuccess: (event) => navigate(`/manage/events/${event.slug}`) })
+    save.mutate(undefined, {
+      onSuccess: (event) => {
+        draft.discard()
+        navigate(`/manage/events/${event.slug}`)
+      },
+    })
   }
   const online = form.delivery_mode !== 'in_person'
   const inPerson = form.delivery_mode !== 'online'
@@ -99,6 +105,7 @@ export default function EventForm() {
       {/* When editing, the console's workspace header already names the event. */}
       {!slug && <PageHeader title="Create event" subtitle='It is saved as a draft. Publish it when you are ready.' />}
       <Card className="space-y-5">
+        <DraftNotice restored={draft.restored} />
         {!slug && organizations.length > 1 && (
           <Field label="Organisation">
             <Select value={organizationId} onChange={set('organization_id')}>

@@ -18,6 +18,7 @@ import type { IconName } from '../components/icons'
 import { ReadMore, StickyAction, TicketSheet, useScrolledPast } from '../components/mobile'
 import { RichText } from '../components/RichText'
 import { useConfirm, useToast } from '../components/feedback'
+import { useDraft } from '../drafts'
 import { useAct, useMe, useSignIn } from '../hooks'
 
 export default function EventDetail() {
@@ -303,8 +304,10 @@ function Status({ icon, tone, title, text }: { icon: IconName; tone: 'green' | '
 }
 
 function FeedbackForm({ eventId, done }: { eventId: string; done: boolean }) {
-  const [rating, setRating] = useState(0)
-  const [comment, setComment] = useState('')
+  const [feedback, setFeedback, draft] = useDraft(`feedback:${eventId}`, { rating: 0, comment: '' })
+  const { rating, comment } = feedback
+  const setRating = (n: number) => setFeedback({ comment, rating: n })
+  const setComment = (text: string) => setFeedback({ rating, comment: text })
   const send = useAct(() =>
     api(`/events/${eventId}/feedback/`, { method: 'POST', body: { rating, comment } }),
   )
@@ -338,7 +341,7 @@ function FeedbackForm({ eventId, done }: { eventId: string; done: boolean }) {
             <Textarea value={comment} onChange={(e) => setComment(e.target.value)} />
           </Field>
           <ErrorNote error={send.error} />
-          <Button disabled={!rating || send.isPending} onClick={() => send.mutate()}>Send feedback</Button>
+          <Button disabled={!rating || send.isPending} onClick={() => send.mutate(undefined, { onSuccess: draft.discard })}>Send feedback</Button>
         </div>
       )}
     </Section>

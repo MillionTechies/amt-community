@@ -9,11 +9,12 @@ import { ApiError, api } from '../api'
 import type { Hackathon, MyTeam, Participant, Team, Teammate, TeamUpdate } from '../api'
 import { Announcements, KeyDates, Person, ProjectLinks, initials } from '../components/hackathon'
 import {
-  Badge, Button, Card, Empty, ErrorNote, Field, Input, LinkButton, Notice, PageHeader, Section, Select, Spinner,
+  Badge, Button, Card, DraftNotice, Empty, ErrorNote, Field, Input, LinkButton, Notice, PageHeader, Section, Select, Spinner,
   StatusBadge, Textarea, formatDateTime,
 } from '../components/ui'
 import { useConfirm, usePrompt, useToast } from '../components/feedback'
 import { PendingInvitations } from '../components/invitations'
+import { useDraft } from '../drafts'
 import { useAct } from '../hooks'
 
 export default function MyHackathon() {
@@ -240,10 +241,10 @@ function InviteTeammates({ hackathon: h, team }: { hackathon: Hackathon; team: M
 
 function SubmissionForm({ hackathon: h, team }: { hackathon: Hackathon; team: MyTeam }) {
   const s = team.submission
-  const [form, setForm] = useState({ title: '', description: '', repository_url: '', demo_url: '', video_url: '', challenge_id: '' })
+  const [form, setForm, draft] = useDraft(`submission:${h.slug}`, { title: '', description: '', repository_url: '', demo_url: '', video_url: '', challenge_id: '' })
   useEffect(() => {
     if (s)
-      setForm({
+      draft.load({
         title: s.title,
         description: s.description,
         repository_url: s.repository_url,
@@ -251,7 +252,7 @@ function SubmissionForm({ hackathon: h, team }: { hackathon: Hackathon; team: My
         video_url: s.video_url,
         challenge_id: s.challenge ? String(s.challenge.id) : '',
       })
-  }, [s])
+  }, [s, draft])
   const set = (field: keyof typeof form) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [field]: e.target.value }))
   const save = useAct(() =>
@@ -283,9 +284,10 @@ function SubmissionForm({ hackathon: h, team }: { hackathon: Hackathon; team: My
         className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault()
-          save.mutate()
+          save.mutate(undefined, { onSuccess: draft.discard })
         }}
       >
+        <DraftNotice restored={draft.restored} />
         <p className="text-sm text-stone-600">You can change it until {formatDateTime(h.submission_deadline)}.</p>
         <Field label="Project name" error={errors.title}><Input required value={form.title} onChange={set('title')} /></Field>
         {!!h.challenges.length && (
@@ -445,7 +447,7 @@ function Registration({ hackathon: h }: { hackathon: Hackathon }) {
 }
 
 function TeamDiscussion({ hackathon: h }: { hackathon: Hackathon }) {
-  const [text, setText] = useState('')
+  const [text, setText, draft] = useDraft(`team-update:${h.slug}`, '')
   const confirm = useConfirm()
   const prompt = usePrompt()
   const toast = useToast()
@@ -456,7 +458,7 @@ function TeamDiscussion({ hackathon: h }: { hackathon: Hackathon }) {
 
   return (
     <Section title="Team discussion & activity">
-      <form className="mb-5" onSubmit={(event) => { event.preventDefault(); post.mutate(undefined, { onSuccess: () => { setText(''); toast({ title: 'Update posted' }); void updates.refetch() } }) }}>
+      <form className="mb-5" onSubmit={(event) => { event.preventDefault(); post.mutate(undefined, { onSuccess: () => { draft.reset(''); toast({ title: 'Update posted' }); void updates.refetch() } }) }}>
         <Field label="Share an update"><Textarea value={text} maxLength={2000} onChange={(event) => setText(event.target.value)} placeholder="What are you working on?" /></Field>
         <div className="mt-2 flex justify-end"><Button type="submit" disabled={!text.trim() || post.isPending}>Post update</Button></div>
       </form>

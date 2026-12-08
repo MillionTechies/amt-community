@@ -1,14 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 
 import { api } from '../api'
 import type { Hackathon, JudgedSubmission } from '../api'
 import { ProjectLinks } from '../components/hackathon'
 import {
-  Badge, Button, Card, Empty, ErrorNote, Field, Input, LinkButton, Notice, PageHeader, Prose, Spinner,
+  Badge, Button, Card, DraftNotice, Empty, ErrorNote, Field, Input, LinkButton, Notice, PageHeader, Prose, Spinner,
   Textarea,
 } from '../components/ui'
+import { useDraft } from '../drafts'
 import { useAct } from '../hooks'
 
 export default function Judging() {
@@ -62,8 +62,9 @@ export default function Judging() {
 
 function ScoreCard({ hackathon: h, submission: s, open }: { hackathon: Hackathon; submission: JudgedSubmission; open: boolean }) {
   const given = Object.fromEntries(s.my_evaluation?.scores.map((x) => [x.criterion, String(x.value)]) ?? [])
-  const [scores, setScores] = useState<Record<number, string>>(given)
-  const [comment, setComment] = useState(s.my_evaluation?.comment ?? '')
+  // Kept in the browser while unsaved, so a sign-in running out mid-judging loses nothing.
+  const [work, setWork, draft] = useDraft(`scores:${h.slug}:${s.id}`, { scores: given, comment: s.my_evaluation?.comment ?? '' })
+  const { scores, comment } = work
   const save = useAct(() =>
     api(`/hackathons/${h.slug}/submissions/${s.id}/evaluation/`, {
       method: 'PUT',
@@ -87,9 +88,10 @@ function ScoreCard({ hackathon: h, submission: s, open }: { hackathon: Hackathon
         className="mt-5 space-y-4 border-t border-stone-200 pt-5"
         onSubmit={(e) => {
           e.preventDefault()
-          save.mutate()
+          save.mutate(undefined, { onSuccess: draft.discard })
         }}
       >
+        <DraftNotice restored={draft.restored} />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {h.criteria.map((c) => (
             <Field key={c.id} label={`${c.name} (0 to ${c.max_score})`} hint={c.description}>
@@ -100,13 +102,13 @@ function ScoreCard({ hackathon: h, submission: s, open }: { hackathon: Hackathon
                 required
                 disabled={!open}
                 value={scores[c.id] ?? ''}
-                onChange={(e) => setScores({ ...scores, [c.id]: e.target.value })}
+                onChange={(e) => setWork({ comment, scores: { ...scores, [c.id]: e.target.value } })}
               />
             </Field>
           ))}
         </div>
         <Field label="Comment (optional)" hint="A note to go with your scores.">
-          <Textarea rows={2} disabled={!open} value={comment} onChange={(e) => setComment(e.target.value)} />
+          <Textarea rows={2} disabled={!open} value={comment} onChange={(e) => setWork({ scores, comment: e.target.value })} />
         </Field>
         <ErrorNote error={save.error} />
         {save.isSuccess && <Notice>Scores saved.</Notice>}

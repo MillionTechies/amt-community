@@ -1,22 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useAuth } from 'react-oidc-context'
 import { Link } from 'react-router-dom'
 
 import { ApiError, api } from '../api'
 import type { Me } from '../api'
-import { Badge, Button, Card, ErrorNote, Field, Input, Notice, PageHeader, Spinner, Textarea, label } from '../components/ui'
+import { Badge, Button, Card, DraftNotice, ErrorNote, Field, Input, Notice, PageHeader, Spinner, Textarea, label } from '../components/ui'
 import { Icon } from '../components/icons'
 import { useAccess } from '../console/shared'
+import { useDraft } from '../drafts'
 import { useAct, useMe } from '../hooks'
 
 export default function Profile() {
   const me = useMe()
   const auth = useAuth()
   const access = useAccess()
-  const [form, setForm] = useState({ headline: '', bio: '', institution: '', skills: '', github_url: '', linkedin_url: '' })
+  const [form, setForm, draft] = useDraft('profile', { headline: '', bio: '', institution: '', skills: '', github_url: '', linkedin_url: '' })
   useEffect(() => {
     if (me)
-      setForm({
+      draft.load({
         headline: me.headline,
         bio: me.bio,
         institution: me.institution,
@@ -24,7 +25,7 @@ export default function Profile() {
         github_url: me.github_url,
         linkedin_url: me.linkedin_url,
       })
-  }, [me])
+  }, [me, draft])
   const set = (field: keyof typeof form) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [field]: e.target.value }))
   const save = useAct(() =>
@@ -57,9 +58,10 @@ export default function Profile() {
           className="space-y-5"
           onSubmit={(e) => {
             e.preventDefault()
-            save.mutate()
+            save.mutate(undefined, { onSuccess: draft.discard })
           }}
         >
+          <DraftNotice restored={draft.restored} />
           <Field label="Headline" hint="For example: Computer science student, backend developer." error={errors.headline}>
             <Input maxLength={160} value={form.headline} onChange={set('headline')} />
           </Field>
